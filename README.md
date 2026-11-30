@@ -23,6 +23,24 @@ Juggle is a proposed semester planner that turns syllabi, work shifts, and other
 
 The repository contains the Part 1 evaluation prototype and an initial Part 3 solver/verifier prototype. Document upload, date resolution, replanning, persistent effort logging/calibration, and the Gradio interface are not yet integrated.
 
+## UI prototype
+
+The standalone Gradio prototype uses sample events and mock chat responses. It
+does not connect to Canvas, an LLM, or the scheduler, and changes are lost on
+page refresh. Click an event to see its inline details and actions, or select
+**Add event** to open a blank form. The day, week, and month views show events
+in date columns, ordered by start time; they are not yet a time-positioned grid.
+
+With Python 3.11 or newer, install the project dependencies and run:
+
+```powershell
+python -m pip install -r requirements.txt
+python gradio_demo.py
+```
+
+Open the local URL printed in the terminal. The supporting UI code is in
+`ui/`. Keep the prototype local: it does not provide user authentication.
+
 ## OpenAI API key
 
 An OpenAI API key is a string. Keep it in a local `.env` file and do not commit that file. The repository's `.gitignore` excludes `.env`, related environment files, and the `OPENAI_API_KEY` filename.
