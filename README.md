@@ -134,7 +134,8 @@ The backend adds protected board events as fixed commitments, uses the current
 pending blocks as continuity hints, applies saved effort history, and generates
 a new schedule. It independently verifies the result before atomically updating
 the board. Valid blocks stay at their current times where possible, after keeping
-the number of study sessions minimal.
+the number of study sessions minimal. If the board changes while a plan is being
+generated or verified, saving is rejected; refresh the schedule and retry.
 
 If the full workload does not fit, `replan_board` returns up to three ranked,
 verified `TriageOption`s and leaves the saved board unchanged. A backend caller

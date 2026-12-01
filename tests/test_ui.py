@@ -203,9 +203,30 @@ class PersistentBoardUITests(unittest.TestCase):
         self.callbacks["delete_event"](events, event_id)
         self.assertEqual(BoardStore(self.store.path).load_or_initialize(events), [])
 
+    def test_completion_records_task_effort_only_after_all_blocks_finish(self):
+        events = [
+            {
+                "id": f"block-{index}", "task_id": "task", "calibration_key": "course",
+                "title": "Essay", "start": f"2026-12-0{index}T09:00",
+                "end": f"2026-12-0{index}T10:00", "type": "Study",
+                "completed": False, "actual_minutes": None,
+            }
+            for index in (1, 2)
+        ]
+        self.store.save_events(events)
+        events, _, status = self.callbacks["mark_complete"](events, "block-1", 40)
+        self.assertIn("saved", status)
+        self.assertEqual(self.store.effort_history("course"), [])
+        events, _, status = self.callbacks["mark_complete"](events, "block-2", 55)
+        self.assertIn("saved", status)
+        self.assertEqual(self.store.effort_history("course"), [95])
+        self.assertEqual(self.store.load_events(), events)
+        self.assertEqual(events[0]["task_id"], "task")
+        self.assertEqual(events[0]["calibration_key"], "course")
+
     def test_canvas_import_and_error_clear_token_without_changing_board(self):
         task = CanvasTodoTask(
-            source_course_id="1", source_assignment_id="2", title="Essay",
+            planning_task_id="task-1", source_course_id="1", source_assignment_id="2", title="Essay",
             due_at=None, kind="assignment",
         )
         with patch("ui.app.CanvasClient") as client:

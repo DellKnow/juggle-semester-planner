@@ -9,6 +9,7 @@ from juggle.planning import (
     PlanningTask,
     SchedulePlan,
     ScheduleRequest,
+    TriageOption,
     UserProfile,
 )
 from ui.board_storage import BoardStore
@@ -18,6 +19,7 @@ from ui.replanning import (
     apply_triage_option,
     replan_board,
 )
+import ui.replanning as replanning
 
 
 def dt(value):
@@ -100,6 +102,43 @@ def test_replan_keeps_a_still_valid_block_at_its_existing_time(tmp_path):
     assert saved[0]["id"] == prior["id"]
     assert saved[0]["start"] == prior["start"]
     assert saved[0]["end"] == prior["end"]
+
+
+@pytest.mark.parametrize("operation", ["replan", "triage"])
+def test_concurrent_board_change_rejects_stale_plan(tmp_path, monkeypatch, operation):
+    store = BoardStore(tmp_path / "board.sqlite3")
+    store.load_or_initialize([])
+    request = make_request(
+        [PlanningTask(task_id="essay", title="Essay", effort_minutes=60, due_at=dt("2027-09-06T17:00"))]
+    )
+    new_event = event(
+        "new-class", None, "Class", "2027-09-06T12:00", "2027-09-06T13:00",
+        kind="Commitment",
+    )
+    original_verify = replanning.verify_schedule
+
+    def verify_with_concurrent_change(*args, **kwargs):
+        result = original_verify(*args, **kwargs)
+        store.save_events([new_event])
+        return result
+
+    monkeypatch.setattr(replanning, "verify_schedule", verify_with_concurrent_change)
+    with pytest.raises(ReplanningError, match="schedule changed"):
+        if operation == "replan":
+            replan_board(store, request, max_time_seconds=2)
+        else:
+            option = TriageOption(
+                rank=1, selected_task_ids=["essay"], deferred_task_ids=[],
+                lost_grade_weight=0,
+                plan=SchedulePlan(blocks=[
+                    PlannedBlock(
+                        task_id="essay", title="Essay", start=dt("2027-09-06T09:00"),
+                        end=dt("2027-09-06T10:00"),
+                    )
+                ]),
+            )
+            apply_triage_option(store, request, option)
+    assert store.load_events() == [new_event]
 
 
 def test_overload_returns_three_options_without_saving_until_choice(tmp_path):

@@ -248,7 +248,14 @@ def _persist_plan(
             }
         )
 
-    store.save_events(remaining_events)
+    def save_if_unchanged(current: list[dict]) -> tuple[list[dict], None]:
+        if current != prepared.existing_events:
+            raise ReplanningError(
+                "The schedule changed while planning. Refresh it and try again."
+            )
+        return remaining_events, None
+
+    store.mutate(save_if_unchanged)
 
 
 def replan_board(
