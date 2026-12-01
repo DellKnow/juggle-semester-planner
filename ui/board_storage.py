@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Callable
+from contextlib import closing
 from pathlib import Path
+from typing import TypeVar
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 BOARD_DB_PATH = PROJECT_ROOT / "results" / "board.sqlite3"
+Result = TypeVar("Result")
 
 
 class BoardStorageError(RuntimeError):
@@ -21,7 +25,7 @@ class BoardStore:
         self.path = Path(path)
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            with self._connect() as db:
+            with closing(self._connect()) as db, db:
                 db.executescript(
                     """
                     CREATE TABLE IF NOT EXISTS board_metadata (
@@ -87,7 +91,7 @@ class BoardStore:
     def load_or_initialize(self, initial_events: list[dict]) -> list[dict]:
         """Load the saved board, seeding sample events only on first use."""
         try:
-            with self._connect() as db:
+            with closing(self._connect()) as db, db:
                 db.execute("BEGIN IMMEDIATE")
                 initialized = db.execute(
                     "SELECT value FROM board_metadata WHERE key = 'initialized'"
@@ -112,7 +116,7 @@ class BoardStore:
     def save_events(self, events: list[dict]) -> None:
         """Atomically replace the saved board after a successful board action."""
         try:
-            with self._connect() as db:
+            with closing(self._connect()) as db, db:
                 db.execute("BEGIN IMMEDIATE")
                 db.execute("DELETE FROM board_events")
                 db.executemany(
@@ -126,6 +130,52 @@ class BoardStore:
                     "VALUES ('initialized', '1')"
                 )
         except (OSError, sqlite3.Error, KeyError, TypeError, ValueError):
+            raise BoardStorageError(
+                "Could not save changes to the local schedule board."
+            ) from None
+
+    def load_events(self) -> list[dict]:
+        """Return the current persisted schedule."""
+        try:
+            with closing(self._connect()) as db, db:
+                return self._read_events(db)
+        except sqlite3.Error:
+            raise BoardStorageError("Could not load the local schedule board.") from None
+
+    def mutate(
+        self,
+        operation: Callable[[list[dict]], tuple[list[dict], Result]],
+        expected_event: dict | None = None,
+    ) -> tuple[list[dict], Result]:
+        """Apply an action to the latest board in a single write transaction."""
+        try:
+            with closing(self._connect()) as db, db:
+                db.execute("BEGIN IMMEDIATE")
+                current = self._read_events(db)
+                if expected_event is not None:
+                    actual = next(
+                        (event for event in current if event["id"] == expected_event["id"]),
+                        None,
+                    )
+                    if actual != expected_event:
+                        raise ValueError(
+                            "This event changed or was deleted in another session. "
+                            "Refresh the schedule and try again."
+                        )
+                updated, result = operation(current)
+                db.execute("DELETE FROM board_events")
+                db.executemany(
+                    "INSERT INTO board_events "
+                    "(id, title, start, end, event_type, completed, actual_minutes) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    (self._event_values(event) for event in updated),
+                )
+                db.execute(
+                    "INSERT OR IGNORE INTO board_metadata (key, value) "
+                    "VALUES ('initialized', '1')"
+                )
+                return self._read_events(db), result
+        except sqlite3.Error:
             raise BoardStorageError(
                 "Could not save changes to the local schedule board."
             ) from None

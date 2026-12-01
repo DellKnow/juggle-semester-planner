@@ -1,7 +1,7 @@
 """Stateless board actions for the UI and future AI tool calls.
 
-Each mutation returns a new event list. The caller owns persistence; the UI
-saves successful changes through ui/board_storage.py. AI tools can reuse these
+Each mutation returns a new event list. The UI applies these operations to the
+latest saved board through ui/board_storage.py. AI tools can reuse these
 operations without importing UI widgets.
 """
 

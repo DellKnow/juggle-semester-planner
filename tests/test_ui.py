@@ -1,6 +1,13 @@
 from datetime import date
+from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
+from juggle.canvas_client import CanvasClientError
+from juggle.canvas_import import CanvasTodoTask
+from ui.app import create_app
+from ui.board_storage import BoardStore
 from ui.calendar_data import (
     calendar_weeks,
     complete_event,
@@ -130,6 +137,93 @@ class CalendarRenderingTests(unittest.TestCase):
         self.assertEqual(date_range_label(day, "Day"), "Tuesday, December 01, 2026")
         self.assertEqual(date_range_label(day, "Week"), "Nov 30, 2026 - Dec 06, 2026")
         self.assertEqual(date_range_label(day, "Month"), "December 2026")
+
+
+class PersistentBoardUITests(unittest.TestCase):
+    def setUp(self):
+        self.temp = TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.store = BoardStore(Path(self.temp.name) / "board.sqlite3")
+        self.store.load_or_initialize([])
+        with patch("ui.app.BoardStore", return_value=self.store):
+            app = create_app()
+        self.callbacks = {
+            entry.fn.__name__: entry.fn
+            for entry in app.fns.values() if entry.fn is not None
+        }
+
+    def add_event(self, events, title):
+        result = self.callbacks["save_details"](
+            events, None, title, "2026-12-01 09:00", "2026-12-01 10:00", "Study"
+        )
+        return result[0], result[1]
+
+    def test_completion_with_and_without_duration_survives_reload(self):
+        events, first = self.add_event([], "First")
+        events, second = self.add_event(events, "Second")
+        events, message, _ = self.callbacks["mark_complete"](events, first, None)
+        self.assertEqual(message, "Completed.")
+        events, message, _ = self.callbacks["mark_complete"](events, second, 45)
+        self.assertEqual(message, "Completed in 45 minutes.")
+        reloaded = BoardStore(self.store.path).load_or_initialize([])
+        self.assertEqual(reloaded, events)
+        self.assertEqual(
+            [(event["completed"], event["actual_minutes"]) for event in reloaded],
+            [(True, None), (True, 45)] if reloaded[0]["id"] == first
+            else [(True, 45), (True, None)],
+        )
+
+    def test_sessions_preserve_distinct_changes_and_reject_stale_edits(self):
+        session_a, first = self.add_event([], "First")
+        session_b = list(session_a)
+        session_a, second = self.add_event(session_a, "Second")
+        session_b, _, _ = self.callbacks["mark_complete"](session_b, first, None)
+        self.assertEqual({event["id"] for event in session_b}, {first, second})
+
+        rejected = self.callbacks["save_details"](
+            session_a, first, "Stale edit", "2026-12-01 09:00",
+            "2026-12-01 10:00", "Study",
+        )
+        self.assertIn("Refresh the schedule", rejected[-1])
+        self.assertEqual(self.store.load_events(), session_b)
+        refreshed, selected, _, _ = self.callbacks["refresh_schedule"](session_a)
+        self.assertEqual(refreshed, session_b)
+        self.assertIsNone(selected)
+        edited = self.callbacks["save_details"](
+            refreshed, first, "Edited", "2026-12-01 09:00",
+            "2026-12-01 10:00", "Study",
+        )[0]
+        self.assertEqual(next(event for event in edited if event["id"] == first)["title"], "Edited")
+        deleted = self.callbacks["delete_event"](edited, second)[0]
+        self.assertEqual([event["id"] for event in deleted], [first])
+        self.assertEqual(self.store.load_events(), deleted)
+
+    def test_empty_board_remains_empty_after_deletion(self):
+        events, event_id = self.add_event([], "Only event")
+        self.callbacks["delete_event"](events, event_id)
+        self.assertEqual(BoardStore(self.store.path).load_or_initialize(events), [])
+
+    def test_canvas_import_and_error_clear_token_without_changing_board(self):
+        task = CanvasTodoTask(
+            source_course_id="1", source_assignment_id="2", title="Essay",
+            due_at=None, kind="assignment",
+        )
+        with patch("ui.app.CanvasClient") as client:
+            client.return_value.fetch_todo.return_value = [task]
+            rows, message, token = self.callbacks["load_canvas_todo"](
+                "https://canvas.example.edu", "secret"
+            )
+            self.assertEqual(rows, [["1", "Assignment", "Essay", "No due date"]])
+            self.assertIn("Loaded 1", message)
+            self.assertEqual(token["value"], "")
+            client.return_value.fetch_todo.side_effect = CanvasClientError("Rejected")
+            rows, message, token = self.callbacks["load_canvas_todo"](
+                "https://canvas.example.edu", "secret"
+            )
+            self.assertEqual(rows, [])
+            self.assertIn("Rejected", message)
+            self.assertEqual(token["value"], "")
+        self.assertEqual(self.store.load_events(), [])
 
 
 if __name__ == "__main__":

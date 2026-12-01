@@ -34,19 +34,23 @@ one local board with no user accounts. Click an event to see its inline details
 and actions, or select
 **+** to open a blank form. Day and week views show a scrollable 24-hour grid
 with overlapping events side by side; month view shows a date grid. Use the
-event list below the time grid to select very short or crowded events.
+event list below the time grid to select very short or crowded events. Use
+**Refresh** to fetch changes made in another session. Changes to different
+events are preserved; conflicting edits to the same event are rejected until
+the schedule is refreshed.
 
 Board operations live separately in ui/board_api.py. The API provides add,
 edit, move, mark_done, mark_pending, delete, get_event, list_events, and
 find_conflicts. Mutations return an updated event list so a future AI tool
 adapter can apply the result to the active board state. The UI uses this same
-API for its add, edit, delete, completion, and event-selection actions.
+API for its add, edit, delete, completion, and event-selection actions, and
+applies mutations to the latest stored board in a transaction.
 
 With Python 3.11 or newer, install dependencies and run the local UI:
 
 ```powershell
 python -m pip install -r requirements.txt
-python gradio_demo.py
+python UI.py
 ```
 
 Open the local URL printed in the terminal. The supporting UI code is in
