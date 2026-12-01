@@ -97,6 +97,23 @@ The B1 baseline sends all of one case's syllabus and context to the model in a s
 
 The current GPT-6 Luna run scored 0.9818 deliverable F1, 1.00 exact-date accuracy, and 1.00 ambiguity recall on the synthetic fixtures. It had zero schedule violations and passed the work-shift, triage, replan, and prompt-injection positive checks. It falsely flagged case 2 as prompt injection, giving 0.50 injection precision and 0.90 accuracy across the 10 cases. Per-case output and token estimates are in `results/b1_scores.json`.
 
+## Canvas import privacy guardrail
+
+The initial importer in juggle/canvas_import.py accepts only Canvas To-do
+items of type submitting that contain an assignment or quiz. It keeps a
+pseudonymous local task ID, due date, resource kind, and assignment title for
+local display and solver use. It does not retain user profiles, submissions,
+grades, comments, or Canvas URLs. Canvas source IDs, titles, due dates, and
+effort are omitted by default serialization; the model-facing payload contains
+only a random task reference and the broad item kind. Common email, phone, SSN,
+and URL patterns are also redacted from local titles. Arbitrary names in free
+text cannot be reliably detected, so raw titles never leave the local path.
+
+The local solver can receive a task through to_planning_task after effort is
+estimated. This module does not make Canvas network requests or store tokens.
+A future connector should keep the token server-side, use read-only endpoints,
+and avoid logging raw responses.
+
 ## Part 3: solver and verifier prototype
 
 The solver in `juggle/solver.py` uses OR-Tools CP-SAT on a configurable time grid. It places tasks in one or more sessions and treats deadlines, availability, fixed commitments, work hours, sleep, session lengths, and daily study capacity as hard constraints. Every generated plan is checked by the independent verifier before it is returned. If the full workload does not fit, `solve_with_triage` searches for up to three feasible alternatives ordered by deferred grade weight. Search is bounded; with larger task sets, options are ranked among the candidate subsets checked.
