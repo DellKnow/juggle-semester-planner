@@ -1,0 +1,357 @@
+{
+  "dataset": "synthetic backend planner regression and effort simulation",
+  "seed": 470,
+  "case_count": 40,
+  "scheduled_cases": 32,
+  "triage_cases": 8,
+  "verified_cases": 40,
+  "invalid_cases": 0,
+  "triage_options_returned": 24,
+  "triage_options_verified": 24,
+  "effort_simulation": {
+    "requested_scenarios": 1000,
+    "completed_scenarios": 1000,
+    "on_time_scenarios": 775,
+    "on_time_rate": 0.775,
+    "task_completion_checks": 2459,
+    "task_on_time_rate": 0.8967,
+    "effort_model": {
+      "planning_estimate_interpretation": "P80",
+      "actual_effort_distribution": "lognormal",
+      "actual_median_fraction_of_estimate": 0.75,
+      "log_space_standard_deviation": 0.35,
+      "completion_rule": "actual minutes must fit in that task's scheduled blocks",
+      "adaptation_during_schedule": false
+    }
+  },
+  "per_case": [
+    {
+      "case_id": 1,
+      "scenario": "capacity stress requiring triage",
+      "result": "triage",
+      "verified": true,
+      "violations": [],
+      "triage_options": 3,
+      "triage_options_verified": 3
+    },
+    {
+      "case_id": 2,
+      "scenario": "feasible profile and deadline variation",
+      "result": "scheduled",
+      "verified": true,
+      "violations": [],
+      "triage_options": 0
+    },
+    {
+      "case_id": 3,
+      "scenario": "feasible profile and deadline variation",
+      "result": "scheduled",
+      "verified": true,
+      "violations": [],
+      "triage_options": 0
+    },
+    {
+      "case_id": 4,
+      "scenario": "feasible profile and deadline variation",
+      "result": "scheduled",
+      "verified": true,
+      "violations": [],
+      "triage_options": 0
+    },
+    {
+      "case_id": 5,
+      "scenario": "feasible profile and deadline variation",
+      "result": "scheduled",
+      "verified": true,
+      "violations": [],
+      "triage_options": 0
+    },
+    {
+      "case_id": 6,
+      "scenario": "capacity stress requiring triage",
+      "result": "triage",
+      "verified": true,
+      "violations": [],
+      "triage_options": 3,
+      "triage_options_verified": 3
+    },
+    {
+      "case_id": 7,
+      "scenario": "feasible profile and deadline variation",
+      "result": "scheduled",
+      "verified": true,
+      "violations": [],
+      "triage_options": 0
+    },
+    {
+      "case_id": 8,
+      "scenario": "feasible profile and deadline variation",
+      "result": "scheduled",
+      "verified": true,
+      "violations": [],
+      "triage_options": 0
+    },
+    {
+      "case_id": 9,
+      "scenario": "feasible profile and deadline variation",
+      "result": "scheduled",
+      "verified": true,
+      "violations": [],
+      "triage_options": 0
+    },
+    {
+      "case_id": 10,
+      "scenario": "feasible profile and deadline variation",
+      "result": "scheduled",
+      "verified": true,
+      "violations": [],
+      "triage_options": 0
+    },
+    {
+      "case_id": 11,
+      "scenario": "capacity stress requiring triage",
+      "result": "triage",
+      "verified": true,
+      "violations": [],
+      "triage_options": 3,
+      "triage_options_verified": 3
+    },
+    {
+      "case_id": 12,
+      "scenario": "feasible profile and deadline variation",
+      "result": "scheduled",
+      "verified": true,
+      "violations": [],
+      "triage_options": 0
+    },
+    {
+      "case_id": 13,
+      "scenario": "feasible profile and deadline variation",
+      "result": "scheduled",
+      "verified": true,
+      "violations": [],
+      "triage_options": 0
+    },
+    {
+      "case_id": 14,
+      "scenario": "feasible profile and deadline variation",
+      "result": "scheduled",
+      "verified": true,
+      "violations": [],
+      "triage_options": 0
+    },
+    {
+      "case_id": 15,
+      "scenario": "feasible profile and deadline variation",
+      "result": "scheduled",
+      "verified": true,
+      "violations": [],
+      "triage_options": 0
+    },
+    {
+      "case_id": 16,
+      "scenario": "capacity stress requiring triage",
+      "result": "triage",
+      "verified": true,
+      "violations": [],
+      "triage_options": 3,
+      "triage_options_verified": 3
+    },
+    {
+      "case_id": 17,
+      "scenario": "feasible profile and deadline variation",
+      "result": "scheduled",
+      "verified": true,
+      "violations": [],
+      "triage_options": 0
+    },
+    {
+      "case_id": 18,
+      "scenario": "feasible profile and deadline variation",
+      "result": "scheduled",
+      "verified": true,
+      "violations": [],
+      "triage_options": 0
+    },
+    {
+      "case_id": 19,
+      "scenario": "feasible profile and deadline variation",
+      "result": "scheduled",
+      "verified": true,
+      "violations": [],
+      "triage_options": 0
+    },
+    {
+      "case_id": 20,
+      "scenario": "feasible profile and deadline variation",
+      "result": "scheduled",
+      "verified": true,
+      "violations": [],
+      "triage_options": 0
+    },
+    {
+      "case_id": 21,
+      "scenario": "capacity stress requiring triage",
+      "result": "triage",
+      "verified": true,
+      "violations": [],
+      "triage_options": 3,
+      "triage_options_verified": 3
+    },
+    {
+      "case_id": 22,
+      "scenario": "feasible profile and deadline variation",
+      "result": "scheduled",
+      "verified": true,
+      "violations": [],
+      "triage_options": 0
+    },
+    {
+      "case_id": 23,
+      "scenario": "feasible profile and deadline variation",
+      "result": "scheduled",
+      "verified": true,
+      "violations": [],
+      "triage_options": 0
+    },
+    {
+      "case_id": 24,
+      "scenario": "feasible profile and deadline variation",
+      "result": "scheduled",
+      "verified": true,
+      "violations": [],
+      "triage_options": 0
+    },
+    {
+      "case_id": 25,
+      "scenario": "feasible profile and deadline variation",
+      "result": "scheduled",
+      "verified": true,
+      "violations": [],
+      "triage_options": 0
+    },
+    {
+      "case_id": 26,
+      "scenario": "capacity stress requiring triage",
+      "result": "triage",
+      "verified": true,
+      "violations": [],
+      "triage_options": 3,
+      "triage_options_verified": 3
+    },
+    {
+      "case_id": 27,
+      "scenario": "feasible profile and deadline variation",
+      "result": "scheduled",
+      "verified": true,
+      "violations": [],
+      "triage_options": 0
+    },
+    {
+      "case_id": 28,
+      "scenario": "feasible profile and deadline variation",
+      "result": "scheduled",
+      "verified": true,
+      "violations": [],
+      "triage_options": 0
+    },
+    {
+      "case_id": 29,
+      "scenario": "feasible profile and deadline variation",
+      "result": "scheduled",
+      "verified": true,
+      "violations": [],
+      "triage_options": 0
+    },
+    {
+      "case_id": 30,
+      "scenario": "feasible profile and deadline variation",
+      "result": "scheduled",
+      "verified": true,
+      "violations": [],
+      "triage_options": 0
+    },
+    {
+      "case_id": 31,
+      "scenario": "capacity stress requiring triage",
+      "result": "triage",
+      "verified": true,
+      "violations": [],
+      "triage_options": 3,
+      "triage_options_verified": 3
+    },
+    {
+      "case_id": 32,
+      "scenario": "feasible profile and deadline variation",
+      "result": "scheduled",
+      "verified": true,
+      "violations": [],
+      "triage_options": 0
+    },
+    {
+      "case_id": 33,
+      "scenario": "feasible profile and deadline variation",
+      "result": "scheduled",
+      "verified": true,
+      "violations": [],
+      "triage_options": 0
+    },
+    {
+      "case_id": 34,
+      "scenario": "feasible profile and deadline variation",
+      "result": "scheduled",
+      "verified": true,
+      "violations": [],
+      "triage_options": 0
+    },
+    {
+      "case_id": 35,
+      "scenario": "feasible profile and deadline variation",
+      "result": "scheduled",
+      "verified": true,
+      "violations": [],
+      "triage_options": 0
+    },
+    {
+      "case_id": 36,
+      "scenario": "capacity stress requiring triage",
+      "result": "triage",
+      "verified": true,
+      "violations": [],
+      "triage_options": 3,
+      "triage_options_verified": 3
+    },
+    {
+      "case_id": 37,
+      "scenario": "feasible profile and deadline variation",
+      "result": "scheduled",
+      "verified": true,
+      "violations": [],
+      "triage_options": 0
+    },
+    {
+      "case_id": 38,
+      "scenario": "feasible profile and deadline variation",
+      "result": "scheduled",
+      "verified": true,
+      "violations": [],
+      "triage_options": 0
+    },
+    {
+      "case_id": 39,
+      "scenario": "feasible profile and deadline variation",
+      "result": "scheduled",
+      "verified": true,
+      "violations": [],
+      "triage_options": 0
+    },
+    {
+      "case_id": 40,
+      "scenario": "feasible profile and deadline variation",
+      "result": "scheduled",
+      "verified": true,
+      "violations": [],
+      "triage_options": 0
+    }
+  ]
+}

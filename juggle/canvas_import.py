@@ -78,6 +78,7 @@ class CanvasTodoTask(BaseModel):
             effort_minutes=effort_minutes,
             due_at=self.due_at,
             calibration_key=f"canvas:{self.kind}:{self.source_course_id}",
+            effort_estimate_source="caller",
         )
 
 

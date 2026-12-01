@@ -2,7 +2,7 @@
 
 from datetime import datetime
 from math import ceil
-from typing import Self
+from typing import Literal, Self
 
 from pydantic import BaseModel, Field, PositiveInt, model_validator
 
@@ -15,6 +15,8 @@ class PlanningTask(BaseModel):
     grade_weight: float | None = Field(default=None, ge=0, le=100)
     calibration_key: str | None = Field(default=None, min_length=1, max_length=160)
     effort_history_minutes: list[PositiveInt] = Field(default_factory=list)
+    due_time_assumed: bool = False
+    effort_estimate_source: Literal["user", "policy", "caller"] | None = None
 
     @property
     def planning_effort_minutes(self) -> int:

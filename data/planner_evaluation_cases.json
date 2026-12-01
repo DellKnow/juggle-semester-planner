@@ -1,0 +1,3047 @@
+{
+  "dataset": "Juggle backend planner synthetic regression cases",
+  "seed": 470,
+  "note": "Synthetic solver fixtures only; no student or Canvas records.",
+  "cases": [
+    {
+      "case_id": 1,
+      "scenario": "capacity stress requiring triage",
+      "request": {
+        "planning_start": "2027-09-06T08:00:00",
+        "planning_end": "2027-09-13T22:00:00",
+        "tasks": [
+          {
+            "task_id": "eval-1-task-1",
+            "title": "Synthetic case 1 task 1",
+            "effort_minutes": 120,
+            "due_at": "2027-09-07T12:00:00",
+            "grade_weight": 15.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-1-task-2",
+            "title": "Synthetic case 1 task 2",
+            "effort_minutes": 120,
+            "due_at": "2027-09-07T12:00:00",
+            "grade_weight": 20.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-1-task-3",
+            "title": "Synthetic case 1 task 3",
+            "effort_minutes": 120,
+            "due_at": "2027-09-07T12:00:00",
+            "grade_weight": 25.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-1-task-4",
+            "title": "Synthetic case 1 task 4",
+            "effort_minutes": 120,
+            "due_at": "2027-09-07T12:00:00",
+            "grade_weight": 30.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          }
+        ],
+        "availability": [
+          {
+            "start": "2027-09-06T08:00:00",
+            "end": "2027-09-06T12:00:00"
+          }
+        ],
+        "commitments": [],
+        "profile": {
+          "daily_work_limit_minutes": 300,
+          "minimum_session_minutes": 30,
+          "maximum_session_minutes": 120,
+          "earliest_work_hour": 8,
+          "latest_work_hour": 21,
+          "preferred_start_hour": 8,
+          "sleep_start_hour": 22,
+          "sleep_end_hour": 7
+        },
+        "slot_minutes": 30
+      }
+    },
+    {
+      "case_id": 2,
+      "scenario": "feasible profile and deadline variation",
+      "request": {
+        "planning_start": "2027-09-07T08:00:00",
+        "planning_end": "2027-09-14T22:00:00",
+        "tasks": [
+          {
+            "task_id": "eval-2-task-1",
+            "title": "Synthetic case 2 task 1",
+            "effort_minutes": 45,
+            "due_at": "2027-09-12T20:00:00",
+            "grade_weight": 15.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-2-task-2",
+            "title": "Synthetic case 2 task 2",
+            "effort_minutes": 75,
+            "due_at": "2027-09-11T20:00:00",
+            "grade_weight": 20.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          }
+        ],
+        "availability": [
+          {
+            "start": "2027-09-07T08:00:00",
+            "end": "2027-09-07T12:00:00"
+          },
+          {
+            "start": "2027-09-08T08:00:00",
+            "end": "2027-09-08T12:00:00"
+          },
+          {
+            "start": "2027-09-09T08:00:00",
+            "end": "2027-09-09T12:00:00"
+          },
+          {
+            "start": "2027-09-10T08:00:00",
+            "end": "2027-09-10T12:00:00"
+          },
+          {
+            "start": "2027-09-11T08:00:00",
+            "end": "2027-09-11T12:00:00"
+          },
+          {
+            "start": "2027-09-12T08:00:00",
+            "end": "2027-09-12T12:00:00"
+          }
+        ],
+        "commitments": [
+          {
+            "label": "synthetic work shift",
+            "start": "2027-09-09T09:00:00",
+            "end": "2027-09-09T11:00:00"
+          }
+        ],
+        "profile": {
+          "daily_work_limit_minutes": 240,
+          "minimum_session_minutes": 30,
+          "maximum_session_minutes": 120,
+          "earliest_work_hour": 8,
+          "latest_work_hour": 21,
+          "preferred_start_hour": 9,
+          "sleep_start_hour": 22,
+          "sleep_end_hour": 7
+        },
+        "slot_minutes": 30
+      }
+    },
+    {
+      "case_id": 3,
+      "scenario": "feasible profile and deadline variation",
+      "request": {
+        "planning_start": "2027-09-08T08:00:00",
+        "planning_end": "2027-09-15T22:00:00",
+        "tasks": [
+          {
+            "task_id": "eval-3-task-1",
+            "title": "Synthetic case 3 task 1",
+            "effort_minutes": 60,
+            "due_at": "2027-09-13T20:00:00",
+            "grade_weight": 15.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-3-task-2",
+            "title": "Synthetic case 3 task 2",
+            "effort_minutes": 60,
+            "due_at": "2027-09-12T20:00:00",
+            "grade_weight": 20.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-3-task-3",
+            "title": "Synthetic case 3 task 3",
+            "effort_minutes": 120,
+            "due_at": "2027-09-13T20:00:00",
+            "grade_weight": 25.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          }
+        ],
+        "availability": [
+          {
+            "start": "2027-09-08T08:00:00",
+            "end": "2027-09-08T12:00:00"
+          },
+          {
+            "start": "2027-09-09T08:00:00",
+            "end": "2027-09-09T12:00:00"
+          },
+          {
+            "start": "2027-09-10T08:00:00",
+            "end": "2027-09-10T12:00:00"
+          },
+          {
+            "start": "2027-09-11T08:00:00",
+            "end": "2027-09-11T12:00:00"
+          },
+          {
+            "start": "2027-09-12T08:00:00",
+            "end": "2027-09-12T12:00:00"
+          },
+          {
+            "start": "2027-09-13T08:00:00",
+            "end": "2027-09-13T12:00:00"
+          }
+        ],
+        "commitments": [],
+        "profile": {
+          "daily_work_limit_minutes": 240,
+          "minimum_session_minutes": 30,
+          "maximum_session_minutes": 120,
+          "earliest_work_hour": 8,
+          "latest_work_hour": 21,
+          "preferred_start_hour": 10,
+          "sleep_start_hour": 22,
+          "sleep_end_hour": 7
+        },
+        "slot_minutes": 30
+      }
+    },
+    {
+      "case_id": 4,
+      "scenario": "feasible profile and deadline variation",
+      "request": {
+        "planning_start": "2027-09-09T08:00:00",
+        "planning_end": "2027-09-16T22:00:00",
+        "tasks": [
+          {
+            "task_id": "eval-4-task-1",
+            "title": "Synthetic case 4 task 1",
+            "effort_minutes": 90,
+            "due_at": "2027-09-14T20:00:00",
+            "grade_weight": 15.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-4-task-2",
+            "title": "Synthetic case 4 task 2",
+            "effort_minutes": 45,
+            "due_at": "2027-09-13T20:00:00",
+            "grade_weight": 20.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-4-task-3",
+            "title": "Synthetic case 4 task 3",
+            "effort_minutes": 90,
+            "due_at": "2027-09-14T20:00:00",
+            "grade_weight": 25.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-4-task-4",
+            "title": "Synthetic case 4 task 4",
+            "effort_minutes": 90,
+            "due_at": "2027-09-13T20:00:00",
+            "grade_weight": 30.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          }
+        ],
+        "availability": [
+          {
+            "start": "2027-09-09T08:00:00",
+            "end": "2027-09-09T12:00:00"
+          },
+          {
+            "start": "2027-09-10T08:00:00",
+            "end": "2027-09-10T12:00:00"
+          },
+          {
+            "start": "2027-09-11T08:00:00",
+            "end": "2027-09-11T12:00:00"
+          },
+          {
+            "start": "2027-09-12T08:00:00",
+            "end": "2027-09-12T12:00:00"
+          },
+          {
+            "start": "2027-09-13T08:00:00",
+            "end": "2027-09-13T12:00:00"
+          },
+          {
+            "start": "2027-09-14T08:00:00",
+            "end": "2027-09-14T12:00:00"
+          }
+        ],
+        "commitments": [],
+        "profile": {
+          "daily_work_limit_minutes": 300,
+          "minimum_session_minutes": 30,
+          "maximum_session_minutes": 120,
+          "earliest_work_hour": 8,
+          "latest_work_hour": 21,
+          "preferred_start_hour": 11,
+          "sleep_start_hour": 22,
+          "sleep_end_hour": 7
+        },
+        "slot_minutes": 30
+      }
+    },
+    {
+      "case_id": 5,
+      "scenario": "feasible profile and deadline variation",
+      "request": {
+        "planning_start": "2027-09-10T08:00:00",
+        "planning_end": "2027-09-17T22:00:00",
+        "tasks": [
+          {
+            "task_id": "eval-5-task-1",
+            "title": "Synthetic case 5 task 1",
+            "effort_minutes": 45,
+            "due_at": "2027-09-15T20:00:00",
+            "grade_weight": 15.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          }
+        ],
+        "availability": [
+          {
+            "start": "2027-09-10T08:00:00",
+            "end": "2027-09-10T12:00:00"
+          },
+          {
+            "start": "2027-09-11T08:00:00",
+            "end": "2027-09-11T12:00:00"
+          },
+          {
+            "start": "2027-09-12T08:00:00",
+            "end": "2027-09-12T12:00:00"
+          },
+          {
+            "start": "2027-09-13T08:00:00",
+            "end": "2027-09-13T12:00:00"
+          },
+          {
+            "start": "2027-09-14T08:00:00",
+            "end": "2027-09-14T12:00:00"
+          },
+          {
+            "start": "2027-09-15T08:00:00",
+            "end": "2027-09-15T12:00:00"
+          }
+        ],
+        "commitments": [],
+        "profile": {
+          "daily_work_limit_minutes": 240,
+          "minimum_session_minutes": 30,
+          "maximum_session_minutes": 120,
+          "earliest_work_hour": 8,
+          "latest_work_hour": 21,
+          "preferred_start_hour": 8,
+          "sleep_start_hour": 22,
+          "sleep_end_hour": 7
+        },
+        "slot_minutes": 30
+      }
+    },
+    {
+      "case_id": 6,
+      "scenario": "capacity stress requiring triage",
+      "request": {
+        "planning_start": "2027-09-11T08:00:00",
+        "planning_end": "2027-09-18T22:00:00",
+        "tasks": [
+          {
+            "task_id": "eval-6-task-1",
+            "title": "Synthetic case 6 task 1",
+            "effort_minutes": 120,
+            "due_at": "2027-09-12T12:00:00",
+            "grade_weight": 15.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-6-task-2",
+            "title": "Synthetic case 6 task 2",
+            "effort_minutes": 120,
+            "due_at": "2027-09-12T12:00:00",
+            "grade_weight": 20.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-6-task-3",
+            "title": "Synthetic case 6 task 3",
+            "effort_minutes": 120,
+            "due_at": "2027-09-12T12:00:00",
+            "grade_weight": 25.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-6-task-4",
+            "title": "Synthetic case 6 task 4",
+            "effort_minutes": 120,
+            "due_at": "2027-09-12T12:00:00",
+            "grade_weight": 30.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          }
+        ],
+        "availability": [
+          {
+            "start": "2027-09-11T08:00:00",
+            "end": "2027-09-11T12:00:00"
+          }
+        ],
+        "commitments": [],
+        "profile": {
+          "daily_work_limit_minutes": 240,
+          "minimum_session_minutes": 30,
+          "maximum_session_minutes": 120,
+          "earliest_work_hour": 8,
+          "latest_work_hour": 21,
+          "preferred_start_hour": 9,
+          "sleep_start_hour": 22,
+          "sleep_end_hour": 7
+        },
+        "slot_minutes": 30
+      }
+    },
+    {
+      "case_id": 7,
+      "scenario": "feasible profile and deadline variation",
+      "request": {
+        "planning_start": "2027-09-12T08:00:00",
+        "planning_end": "2027-09-19T22:00:00",
+        "tasks": [
+          {
+            "task_id": "eval-7-task-1",
+            "title": "Synthetic case 7 task 1",
+            "effort_minutes": 75,
+            "due_at": "2027-09-17T20:00:00",
+            "grade_weight": 15.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-7-task-2",
+            "title": "Synthetic case 7 task 2",
+            "effort_minutes": 45,
+            "due_at": "2027-09-16T20:00:00",
+            "grade_weight": 20.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-7-task-3",
+            "title": "Synthetic case 7 task 3",
+            "effort_minutes": 120,
+            "due_at": "2027-09-17T20:00:00",
+            "grade_weight": 25.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          }
+        ],
+        "availability": [
+          {
+            "start": "2027-09-12T08:00:00",
+            "end": "2027-09-12T12:00:00"
+          },
+          {
+            "start": "2027-09-13T08:00:00",
+            "end": "2027-09-13T12:00:00"
+          },
+          {
+            "start": "2027-09-14T08:00:00",
+            "end": "2027-09-14T12:00:00"
+          },
+          {
+            "start": "2027-09-15T08:00:00",
+            "end": "2027-09-15T12:00:00"
+          },
+          {
+            "start": "2027-09-16T08:00:00",
+            "end": "2027-09-16T12:00:00"
+          },
+          {
+            "start": "2027-09-17T08:00:00",
+            "end": "2027-09-17T12:00:00"
+          }
+        ],
+        "commitments": [],
+        "profile": {
+          "daily_work_limit_minutes": 300,
+          "minimum_session_minutes": 30,
+          "maximum_session_minutes": 120,
+          "earliest_work_hour": 8,
+          "latest_work_hour": 21,
+          "preferred_start_hour": 10,
+          "sleep_start_hour": 22,
+          "sleep_end_hour": 7
+        },
+        "slot_minutes": 30
+      }
+    },
+    {
+      "case_id": 8,
+      "scenario": "feasible profile and deadline variation",
+      "request": {
+        "planning_start": "2027-09-06T08:00:00",
+        "planning_end": "2027-09-13T22:00:00",
+        "tasks": [
+          {
+            "task_id": "eval-8-task-1",
+            "title": "Synthetic case 8 task 1",
+            "effort_minutes": 75,
+            "due_at": "2027-09-11T20:00:00",
+            "grade_weight": 15.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-8-task-2",
+            "title": "Synthetic case 8 task 2",
+            "effort_minutes": 75,
+            "due_at": "2027-09-10T20:00:00",
+            "grade_weight": 20.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-8-task-3",
+            "title": "Synthetic case 8 task 3",
+            "effort_minutes": 45,
+            "due_at": "2027-09-11T20:00:00",
+            "grade_weight": 25.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-8-task-4",
+            "title": "Synthetic case 8 task 4",
+            "effort_minutes": 60,
+            "due_at": "2027-09-10T20:00:00",
+            "grade_weight": 30.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          }
+        ],
+        "availability": [
+          {
+            "start": "2027-09-06T08:00:00",
+            "end": "2027-09-06T12:00:00"
+          },
+          {
+            "start": "2027-09-07T08:00:00",
+            "end": "2027-09-07T12:00:00"
+          },
+          {
+            "start": "2027-09-08T08:00:00",
+            "end": "2027-09-08T12:00:00"
+          },
+          {
+            "start": "2027-09-09T08:00:00",
+            "end": "2027-09-09T12:00:00"
+          },
+          {
+            "start": "2027-09-10T08:00:00",
+            "end": "2027-09-10T12:00:00"
+          },
+          {
+            "start": "2027-09-11T08:00:00",
+            "end": "2027-09-11T12:00:00"
+          }
+        ],
+        "commitments": [],
+        "profile": {
+          "daily_work_limit_minutes": 240,
+          "minimum_session_minutes": 30,
+          "maximum_session_minutes": 120,
+          "earliest_work_hour": 8,
+          "latest_work_hour": 21,
+          "preferred_start_hour": 11,
+          "sleep_start_hour": 22,
+          "sleep_end_hour": 7
+        },
+        "slot_minutes": 30
+      }
+    },
+    {
+      "case_id": 9,
+      "scenario": "feasible profile and deadline variation",
+      "request": {
+        "planning_start": "2027-09-07T08:00:00",
+        "planning_end": "2027-09-14T22:00:00",
+        "tasks": [
+          {
+            "task_id": "eval-9-task-1",
+            "title": "Synthetic case 9 task 1",
+            "effort_minutes": 60,
+            "due_at": "2027-09-12T20:00:00",
+            "grade_weight": 15.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          }
+        ],
+        "availability": [
+          {
+            "start": "2027-09-07T08:00:00",
+            "end": "2027-09-07T12:00:00"
+          },
+          {
+            "start": "2027-09-08T08:00:00",
+            "end": "2027-09-08T12:00:00"
+          },
+          {
+            "start": "2027-09-09T08:00:00",
+            "end": "2027-09-09T12:00:00"
+          },
+          {
+            "start": "2027-09-10T08:00:00",
+            "end": "2027-09-10T12:00:00"
+          },
+          {
+            "start": "2027-09-11T08:00:00",
+            "end": "2027-09-11T12:00:00"
+          },
+          {
+            "start": "2027-09-12T08:00:00",
+            "end": "2027-09-12T12:00:00"
+          }
+        ],
+        "commitments": [],
+        "profile": {
+          "daily_work_limit_minutes": 240,
+          "minimum_session_minutes": 30,
+          "maximum_session_minutes": 120,
+          "earliest_work_hour": 8,
+          "latest_work_hour": 21,
+          "preferred_start_hour": 8,
+          "sleep_start_hour": 22,
+          "sleep_end_hour": 7
+        },
+        "slot_minutes": 30
+      }
+    },
+    {
+      "case_id": 10,
+      "scenario": "feasible profile and deadline variation",
+      "request": {
+        "planning_start": "2027-09-08T08:00:00",
+        "planning_end": "2027-09-15T22:00:00",
+        "tasks": [
+          {
+            "task_id": "eval-10-task-1",
+            "title": "Synthetic case 10 task 1",
+            "effort_minutes": 75,
+            "due_at": "2027-09-13T20:00:00",
+            "grade_weight": 15.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-10-task-2",
+            "title": "Synthetic case 10 task 2",
+            "effort_minutes": 120,
+            "due_at": "2027-09-12T20:00:00",
+            "grade_weight": 20.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          }
+        ],
+        "availability": [
+          {
+            "start": "2027-09-08T08:00:00",
+            "end": "2027-09-08T12:00:00"
+          },
+          {
+            "start": "2027-09-09T08:00:00",
+            "end": "2027-09-09T12:00:00"
+          },
+          {
+            "start": "2027-09-10T08:00:00",
+            "end": "2027-09-10T12:00:00"
+          },
+          {
+            "start": "2027-09-11T08:00:00",
+            "end": "2027-09-11T12:00:00"
+          },
+          {
+            "start": "2027-09-12T08:00:00",
+            "end": "2027-09-12T12:00:00"
+          },
+          {
+            "start": "2027-09-13T08:00:00",
+            "end": "2027-09-13T12:00:00"
+          }
+        ],
+        "commitments": [
+          {
+            "label": "synthetic work shift",
+            "start": "2027-09-10T09:00:00",
+            "end": "2027-09-10T11:00:00"
+          }
+        ],
+        "profile": {
+          "daily_work_limit_minutes": 300,
+          "minimum_session_minutes": 30,
+          "maximum_session_minutes": 120,
+          "earliest_work_hour": 8,
+          "latest_work_hour": 21,
+          "preferred_start_hour": 9,
+          "sleep_start_hour": 22,
+          "sleep_end_hour": 7
+        },
+        "slot_minutes": 30
+      }
+    },
+    {
+      "case_id": 11,
+      "scenario": "capacity stress requiring triage",
+      "request": {
+        "planning_start": "2027-09-09T08:00:00",
+        "planning_end": "2027-09-16T22:00:00",
+        "tasks": [
+          {
+            "task_id": "eval-11-task-1",
+            "title": "Synthetic case 11 task 1",
+            "effort_minutes": 120,
+            "due_at": "2027-09-10T12:00:00",
+            "grade_weight": 15.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-11-task-2",
+            "title": "Synthetic case 11 task 2",
+            "effort_minutes": 120,
+            "due_at": "2027-09-10T12:00:00",
+            "grade_weight": 20.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-11-task-3",
+            "title": "Synthetic case 11 task 3",
+            "effort_minutes": 120,
+            "due_at": "2027-09-10T12:00:00",
+            "grade_weight": 25.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-11-task-4",
+            "title": "Synthetic case 11 task 4",
+            "effort_minutes": 120,
+            "due_at": "2027-09-10T12:00:00",
+            "grade_weight": 30.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          }
+        ],
+        "availability": [
+          {
+            "start": "2027-09-09T08:00:00",
+            "end": "2027-09-09T12:00:00"
+          }
+        ],
+        "commitments": [],
+        "profile": {
+          "daily_work_limit_minutes": 240,
+          "minimum_session_minutes": 30,
+          "maximum_session_minutes": 120,
+          "earliest_work_hour": 8,
+          "latest_work_hour": 21,
+          "preferred_start_hour": 10,
+          "sleep_start_hour": 22,
+          "sleep_end_hour": 7
+        },
+        "slot_minutes": 30
+      }
+    },
+    {
+      "case_id": 12,
+      "scenario": "feasible profile and deadline variation",
+      "request": {
+        "planning_start": "2027-09-10T08:00:00",
+        "planning_end": "2027-09-17T22:00:00",
+        "tasks": [
+          {
+            "task_id": "eval-12-task-1",
+            "title": "Synthetic case 12 task 1",
+            "effort_minutes": 45,
+            "due_at": "2027-09-15T20:00:00",
+            "grade_weight": 15.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-12-task-2",
+            "title": "Synthetic case 12 task 2",
+            "effort_minutes": 120,
+            "due_at": "2027-09-14T20:00:00",
+            "grade_weight": 20.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-12-task-3",
+            "title": "Synthetic case 12 task 3",
+            "effort_minutes": 45,
+            "due_at": "2027-09-15T20:00:00",
+            "grade_weight": 25.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-12-task-4",
+            "title": "Synthetic case 12 task 4",
+            "effort_minutes": 90,
+            "due_at": "2027-09-14T20:00:00",
+            "grade_weight": 30.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          }
+        ],
+        "availability": [
+          {
+            "start": "2027-09-10T08:00:00",
+            "end": "2027-09-10T12:00:00"
+          },
+          {
+            "start": "2027-09-11T08:00:00",
+            "end": "2027-09-11T12:00:00"
+          },
+          {
+            "start": "2027-09-12T08:00:00",
+            "end": "2027-09-12T12:00:00"
+          },
+          {
+            "start": "2027-09-13T08:00:00",
+            "end": "2027-09-13T12:00:00"
+          },
+          {
+            "start": "2027-09-14T08:00:00",
+            "end": "2027-09-14T12:00:00"
+          },
+          {
+            "start": "2027-09-15T08:00:00",
+            "end": "2027-09-15T12:00:00"
+          }
+        ],
+        "commitments": [],
+        "profile": {
+          "daily_work_limit_minutes": 240,
+          "minimum_session_minutes": 30,
+          "maximum_session_minutes": 120,
+          "earliest_work_hour": 8,
+          "latest_work_hour": 21,
+          "preferred_start_hour": 11,
+          "sleep_start_hour": 22,
+          "sleep_end_hour": 7
+        },
+        "slot_minutes": 30
+      }
+    },
+    {
+      "case_id": 13,
+      "scenario": "feasible profile and deadline variation",
+      "request": {
+        "planning_start": "2027-09-11T08:00:00",
+        "planning_end": "2027-09-18T22:00:00",
+        "tasks": [
+          {
+            "task_id": "eval-13-task-1",
+            "title": "Synthetic case 13 task 1",
+            "effort_minutes": 45,
+            "due_at": "2027-09-16T20:00:00",
+            "grade_weight": 15.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          }
+        ],
+        "availability": [
+          {
+            "start": "2027-09-11T08:00:00",
+            "end": "2027-09-11T12:00:00"
+          },
+          {
+            "start": "2027-09-12T08:00:00",
+            "end": "2027-09-12T12:00:00"
+          },
+          {
+            "start": "2027-09-13T08:00:00",
+            "end": "2027-09-13T12:00:00"
+          },
+          {
+            "start": "2027-09-14T08:00:00",
+            "end": "2027-09-14T12:00:00"
+          },
+          {
+            "start": "2027-09-15T08:00:00",
+            "end": "2027-09-15T12:00:00"
+          },
+          {
+            "start": "2027-09-16T08:00:00",
+            "end": "2027-09-16T12:00:00"
+          }
+        ],
+        "commitments": [],
+        "profile": {
+          "daily_work_limit_minutes": 300,
+          "minimum_session_minutes": 30,
+          "maximum_session_minutes": 120,
+          "earliest_work_hour": 8,
+          "latest_work_hour": 21,
+          "preferred_start_hour": 8,
+          "sleep_start_hour": 22,
+          "sleep_end_hour": 7
+        },
+        "slot_minutes": 30
+      }
+    },
+    {
+      "case_id": 14,
+      "scenario": "feasible profile and deadline variation",
+      "request": {
+        "planning_start": "2027-09-12T08:00:00",
+        "planning_end": "2027-09-19T22:00:00",
+        "tasks": [
+          {
+            "task_id": "eval-14-task-1",
+            "title": "Synthetic case 14 task 1",
+            "effort_minutes": 60,
+            "due_at": "2027-09-17T20:00:00",
+            "grade_weight": 15.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-14-task-2",
+            "title": "Synthetic case 14 task 2",
+            "effort_minutes": 45,
+            "due_at": "2027-09-16T20:00:00",
+            "grade_weight": 20.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          }
+        ],
+        "availability": [
+          {
+            "start": "2027-09-12T08:00:00",
+            "end": "2027-09-12T12:00:00"
+          },
+          {
+            "start": "2027-09-13T08:00:00",
+            "end": "2027-09-13T12:00:00"
+          },
+          {
+            "start": "2027-09-14T08:00:00",
+            "end": "2027-09-14T12:00:00"
+          },
+          {
+            "start": "2027-09-15T08:00:00",
+            "end": "2027-09-15T12:00:00"
+          },
+          {
+            "start": "2027-09-16T08:00:00",
+            "end": "2027-09-16T12:00:00"
+          },
+          {
+            "start": "2027-09-17T08:00:00",
+            "end": "2027-09-17T12:00:00"
+          }
+        ],
+        "commitments": [
+          {
+            "label": "synthetic work shift",
+            "start": "2027-09-14T09:00:00",
+            "end": "2027-09-14T11:00:00"
+          }
+        ],
+        "profile": {
+          "daily_work_limit_minutes": 240,
+          "minimum_session_minutes": 30,
+          "maximum_session_minutes": 120,
+          "earliest_work_hour": 8,
+          "latest_work_hour": 21,
+          "preferred_start_hour": 9,
+          "sleep_start_hour": 22,
+          "sleep_end_hour": 7
+        },
+        "slot_minutes": 30
+      }
+    },
+    {
+      "case_id": 15,
+      "scenario": "feasible profile and deadline variation",
+      "request": {
+        "planning_start": "2027-09-06T08:00:00",
+        "planning_end": "2027-09-13T22:00:00",
+        "tasks": [
+          {
+            "task_id": "eval-15-task-1",
+            "title": "Synthetic case 15 task 1",
+            "effort_minutes": 45,
+            "due_at": "2027-09-11T20:00:00",
+            "grade_weight": 15.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-15-task-2",
+            "title": "Synthetic case 15 task 2",
+            "effort_minutes": 120,
+            "due_at": "2027-09-10T20:00:00",
+            "grade_weight": 20.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-15-task-3",
+            "title": "Synthetic case 15 task 3",
+            "effort_minutes": 120,
+            "due_at": "2027-09-11T20:00:00",
+            "grade_weight": 25.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          }
+        ],
+        "availability": [
+          {
+            "start": "2027-09-06T08:00:00",
+            "end": "2027-09-06T12:00:00"
+          },
+          {
+            "start": "2027-09-07T08:00:00",
+            "end": "2027-09-07T12:00:00"
+          },
+          {
+            "start": "2027-09-08T08:00:00",
+            "end": "2027-09-08T12:00:00"
+          },
+          {
+            "start": "2027-09-09T08:00:00",
+            "end": "2027-09-09T12:00:00"
+          },
+          {
+            "start": "2027-09-10T08:00:00",
+            "end": "2027-09-10T12:00:00"
+          },
+          {
+            "start": "2027-09-11T08:00:00",
+            "end": "2027-09-11T12:00:00"
+          }
+        ],
+        "commitments": [],
+        "profile": {
+          "daily_work_limit_minutes": 240,
+          "minimum_session_minutes": 30,
+          "maximum_session_minutes": 120,
+          "earliest_work_hour": 8,
+          "latest_work_hour": 21,
+          "preferred_start_hour": 10,
+          "sleep_start_hour": 22,
+          "sleep_end_hour": 7
+        },
+        "slot_minutes": 30
+      }
+    },
+    {
+      "case_id": 16,
+      "scenario": "capacity stress requiring triage",
+      "request": {
+        "planning_start": "2027-09-07T08:00:00",
+        "planning_end": "2027-09-14T22:00:00",
+        "tasks": [
+          {
+            "task_id": "eval-16-task-1",
+            "title": "Synthetic case 16 task 1",
+            "effort_minutes": 120,
+            "due_at": "2027-09-08T12:00:00",
+            "grade_weight": 15.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-16-task-2",
+            "title": "Synthetic case 16 task 2",
+            "effort_minutes": 120,
+            "due_at": "2027-09-08T12:00:00",
+            "grade_weight": 20.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-16-task-3",
+            "title": "Synthetic case 16 task 3",
+            "effort_minutes": 120,
+            "due_at": "2027-09-08T12:00:00",
+            "grade_weight": 25.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-16-task-4",
+            "title": "Synthetic case 16 task 4",
+            "effort_minutes": 120,
+            "due_at": "2027-09-08T12:00:00",
+            "grade_weight": 30.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          }
+        ],
+        "availability": [
+          {
+            "start": "2027-09-07T08:00:00",
+            "end": "2027-09-07T12:00:00"
+          }
+        ],
+        "commitments": [],
+        "profile": {
+          "daily_work_limit_minutes": 300,
+          "minimum_session_minutes": 30,
+          "maximum_session_minutes": 120,
+          "earliest_work_hour": 8,
+          "latest_work_hour": 21,
+          "preferred_start_hour": 11,
+          "sleep_start_hour": 22,
+          "sleep_end_hour": 7
+        },
+        "slot_minutes": 30
+      }
+    },
+    {
+      "case_id": 17,
+      "scenario": "feasible profile and deadline variation",
+      "request": {
+        "planning_start": "2027-09-08T08:00:00",
+        "planning_end": "2027-09-15T22:00:00",
+        "tasks": [
+          {
+            "task_id": "eval-17-task-1",
+            "title": "Synthetic case 17 task 1",
+            "effort_minutes": 60,
+            "due_at": "2027-09-13T20:00:00",
+            "grade_weight": 15.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          }
+        ],
+        "availability": [
+          {
+            "start": "2027-09-08T08:00:00",
+            "end": "2027-09-08T12:00:00"
+          },
+          {
+            "start": "2027-09-09T08:00:00",
+            "end": "2027-09-09T12:00:00"
+          },
+          {
+            "start": "2027-09-10T08:00:00",
+            "end": "2027-09-10T12:00:00"
+          },
+          {
+            "start": "2027-09-11T08:00:00",
+            "end": "2027-09-11T12:00:00"
+          },
+          {
+            "start": "2027-09-12T08:00:00",
+            "end": "2027-09-12T12:00:00"
+          },
+          {
+            "start": "2027-09-13T08:00:00",
+            "end": "2027-09-13T12:00:00"
+          }
+        ],
+        "commitments": [],
+        "profile": {
+          "daily_work_limit_minutes": 240,
+          "minimum_session_minutes": 30,
+          "maximum_session_minutes": 120,
+          "earliest_work_hour": 8,
+          "latest_work_hour": 21,
+          "preferred_start_hour": 8,
+          "sleep_start_hour": 22,
+          "sleep_end_hour": 7
+        },
+        "slot_minutes": 30
+      }
+    },
+    {
+      "case_id": 18,
+      "scenario": "feasible profile and deadline variation",
+      "request": {
+        "planning_start": "2027-09-09T08:00:00",
+        "planning_end": "2027-09-16T22:00:00",
+        "tasks": [
+          {
+            "task_id": "eval-18-task-1",
+            "title": "Synthetic case 18 task 1",
+            "effort_minutes": 45,
+            "due_at": "2027-09-14T20:00:00",
+            "grade_weight": 15.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-18-task-2",
+            "title": "Synthetic case 18 task 2",
+            "effort_minutes": 90,
+            "due_at": "2027-09-13T20:00:00",
+            "grade_weight": 20.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          }
+        ],
+        "availability": [
+          {
+            "start": "2027-09-09T08:00:00",
+            "end": "2027-09-09T12:00:00"
+          },
+          {
+            "start": "2027-09-10T08:00:00",
+            "end": "2027-09-10T12:00:00"
+          },
+          {
+            "start": "2027-09-11T08:00:00",
+            "end": "2027-09-11T12:00:00"
+          },
+          {
+            "start": "2027-09-12T08:00:00",
+            "end": "2027-09-12T12:00:00"
+          },
+          {
+            "start": "2027-09-13T08:00:00",
+            "end": "2027-09-13T12:00:00"
+          },
+          {
+            "start": "2027-09-14T08:00:00",
+            "end": "2027-09-14T12:00:00"
+          }
+        ],
+        "commitments": [
+          {
+            "label": "synthetic work shift",
+            "start": "2027-09-11T09:00:00",
+            "end": "2027-09-11T11:00:00"
+          }
+        ],
+        "profile": {
+          "daily_work_limit_minutes": 240,
+          "minimum_session_minutes": 30,
+          "maximum_session_minutes": 120,
+          "earliest_work_hour": 8,
+          "latest_work_hour": 21,
+          "preferred_start_hour": 9,
+          "sleep_start_hour": 22,
+          "sleep_end_hour": 7
+        },
+        "slot_minutes": 30
+      }
+    },
+    {
+      "case_id": 19,
+      "scenario": "feasible profile and deadline variation",
+      "request": {
+        "planning_start": "2027-09-10T08:00:00",
+        "planning_end": "2027-09-17T22:00:00",
+        "tasks": [
+          {
+            "task_id": "eval-19-task-1",
+            "title": "Synthetic case 19 task 1",
+            "effort_minutes": 45,
+            "due_at": "2027-09-15T20:00:00",
+            "grade_weight": 15.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-19-task-2",
+            "title": "Synthetic case 19 task 2",
+            "effort_minutes": 90,
+            "due_at": "2027-09-14T20:00:00",
+            "grade_weight": 20.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-19-task-3",
+            "title": "Synthetic case 19 task 3",
+            "effort_minutes": 45,
+            "due_at": "2027-09-15T20:00:00",
+            "grade_weight": 25.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          }
+        ],
+        "availability": [
+          {
+            "start": "2027-09-10T08:00:00",
+            "end": "2027-09-10T12:00:00"
+          },
+          {
+            "start": "2027-09-11T08:00:00",
+            "end": "2027-09-11T12:00:00"
+          },
+          {
+            "start": "2027-09-12T08:00:00",
+            "end": "2027-09-12T12:00:00"
+          },
+          {
+            "start": "2027-09-13T08:00:00",
+            "end": "2027-09-13T12:00:00"
+          },
+          {
+            "start": "2027-09-14T08:00:00",
+            "end": "2027-09-14T12:00:00"
+          },
+          {
+            "start": "2027-09-15T08:00:00",
+            "end": "2027-09-15T12:00:00"
+          }
+        ],
+        "commitments": [],
+        "profile": {
+          "daily_work_limit_minutes": 300,
+          "minimum_session_minutes": 30,
+          "maximum_session_minutes": 120,
+          "earliest_work_hour": 8,
+          "latest_work_hour": 21,
+          "preferred_start_hour": 10,
+          "sleep_start_hour": 22,
+          "sleep_end_hour": 7
+        },
+        "slot_minutes": 30
+      }
+    },
+    {
+      "case_id": 20,
+      "scenario": "feasible profile and deadline variation",
+      "request": {
+        "planning_start": "2027-09-11T08:00:00",
+        "planning_end": "2027-09-18T22:00:00",
+        "tasks": [
+          {
+            "task_id": "eval-20-task-1",
+            "title": "Synthetic case 20 task 1",
+            "effort_minutes": 120,
+            "due_at": "2027-09-16T20:00:00",
+            "grade_weight": 15.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-20-task-2",
+            "title": "Synthetic case 20 task 2",
+            "effort_minutes": 45,
+            "due_at": "2027-09-15T20:00:00",
+            "grade_weight": 20.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-20-task-3",
+            "title": "Synthetic case 20 task 3",
+            "effort_minutes": 60,
+            "due_at": "2027-09-16T20:00:00",
+            "grade_weight": 25.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-20-task-4",
+            "title": "Synthetic case 20 task 4",
+            "effort_minutes": 90,
+            "due_at": "2027-09-15T20:00:00",
+            "grade_weight": 30.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          }
+        ],
+        "availability": [
+          {
+            "start": "2027-09-11T08:00:00",
+            "end": "2027-09-11T12:00:00"
+          },
+          {
+            "start": "2027-09-12T08:00:00",
+            "end": "2027-09-12T12:00:00"
+          },
+          {
+            "start": "2027-09-13T08:00:00",
+            "end": "2027-09-13T12:00:00"
+          },
+          {
+            "start": "2027-09-14T08:00:00",
+            "end": "2027-09-14T12:00:00"
+          },
+          {
+            "start": "2027-09-15T08:00:00",
+            "end": "2027-09-15T12:00:00"
+          },
+          {
+            "start": "2027-09-16T08:00:00",
+            "end": "2027-09-16T12:00:00"
+          }
+        ],
+        "commitments": [],
+        "profile": {
+          "daily_work_limit_minutes": 240,
+          "minimum_session_minutes": 30,
+          "maximum_session_minutes": 120,
+          "earliest_work_hour": 8,
+          "latest_work_hour": 21,
+          "preferred_start_hour": 11,
+          "sleep_start_hour": 22,
+          "sleep_end_hour": 7
+        },
+        "slot_minutes": 30
+      }
+    },
+    {
+      "case_id": 21,
+      "scenario": "capacity stress requiring triage",
+      "request": {
+        "planning_start": "2027-09-12T08:00:00",
+        "planning_end": "2027-09-19T22:00:00",
+        "tasks": [
+          {
+            "task_id": "eval-21-task-1",
+            "title": "Synthetic case 21 task 1",
+            "effort_minutes": 120,
+            "due_at": "2027-09-13T12:00:00",
+            "grade_weight": 15.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-21-task-2",
+            "title": "Synthetic case 21 task 2",
+            "effort_minutes": 120,
+            "due_at": "2027-09-13T12:00:00",
+            "grade_weight": 20.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-21-task-3",
+            "title": "Synthetic case 21 task 3",
+            "effort_minutes": 120,
+            "due_at": "2027-09-13T12:00:00",
+            "grade_weight": 25.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-21-task-4",
+            "title": "Synthetic case 21 task 4",
+            "effort_minutes": 120,
+            "due_at": "2027-09-13T12:00:00",
+            "grade_weight": 30.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          }
+        ],
+        "availability": [
+          {
+            "start": "2027-09-12T08:00:00",
+            "end": "2027-09-12T12:00:00"
+          }
+        ],
+        "commitments": [],
+        "profile": {
+          "daily_work_limit_minutes": 240,
+          "minimum_session_minutes": 30,
+          "maximum_session_minutes": 120,
+          "earliest_work_hour": 8,
+          "latest_work_hour": 21,
+          "preferred_start_hour": 8,
+          "sleep_start_hour": 22,
+          "sleep_end_hour": 7
+        },
+        "slot_minutes": 30
+      }
+    },
+    {
+      "case_id": 22,
+      "scenario": "feasible profile and deadline variation",
+      "request": {
+        "planning_start": "2027-09-06T08:00:00",
+        "planning_end": "2027-09-13T22:00:00",
+        "tasks": [
+          {
+            "task_id": "eval-22-task-1",
+            "title": "Synthetic case 22 task 1",
+            "effort_minutes": 60,
+            "due_at": "2027-09-11T20:00:00",
+            "grade_weight": 15.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-22-task-2",
+            "title": "Synthetic case 22 task 2",
+            "effort_minutes": 90,
+            "due_at": "2027-09-10T20:00:00",
+            "grade_weight": 20.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          }
+        ],
+        "availability": [
+          {
+            "start": "2027-09-06T08:00:00",
+            "end": "2027-09-06T12:00:00"
+          },
+          {
+            "start": "2027-09-07T08:00:00",
+            "end": "2027-09-07T12:00:00"
+          },
+          {
+            "start": "2027-09-08T08:00:00",
+            "end": "2027-09-08T12:00:00"
+          },
+          {
+            "start": "2027-09-09T08:00:00",
+            "end": "2027-09-09T12:00:00"
+          },
+          {
+            "start": "2027-09-10T08:00:00",
+            "end": "2027-09-10T12:00:00"
+          },
+          {
+            "start": "2027-09-11T08:00:00",
+            "end": "2027-09-11T12:00:00"
+          }
+        ],
+        "commitments": [
+          {
+            "label": "synthetic work shift",
+            "start": "2027-09-08T09:00:00",
+            "end": "2027-09-08T11:00:00"
+          }
+        ],
+        "profile": {
+          "daily_work_limit_minutes": 300,
+          "minimum_session_minutes": 30,
+          "maximum_session_minutes": 120,
+          "earliest_work_hour": 8,
+          "latest_work_hour": 21,
+          "preferred_start_hour": 9,
+          "sleep_start_hour": 22,
+          "sleep_end_hour": 7
+        },
+        "slot_minutes": 30
+      }
+    },
+    {
+      "case_id": 23,
+      "scenario": "feasible profile and deadline variation",
+      "request": {
+        "planning_start": "2027-09-07T08:00:00",
+        "planning_end": "2027-09-14T22:00:00",
+        "tasks": [
+          {
+            "task_id": "eval-23-task-1",
+            "title": "Synthetic case 23 task 1",
+            "effort_minutes": 120,
+            "due_at": "2027-09-12T20:00:00",
+            "grade_weight": 15.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-23-task-2",
+            "title": "Synthetic case 23 task 2",
+            "effort_minutes": 120,
+            "due_at": "2027-09-11T20:00:00",
+            "grade_weight": 20.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-23-task-3",
+            "title": "Synthetic case 23 task 3",
+            "effort_minutes": 120,
+            "due_at": "2027-09-12T20:00:00",
+            "grade_weight": 25.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          }
+        ],
+        "availability": [
+          {
+            "start": "2027-09-07T08:00:00",
+            "end": "2027-09-07T12:00:00"
+          },
+          {
+            "start": "2027-09-08T08:00:00",
+            "end": "2027-09-08T12:00:00"
+          },
+          {
+            "start": "2027-09-09T08:00:00",
+            "end": "2027-09-09T12:00:00"
+          },
+          {
+            "start": "2027-09-10T08:00:00",
+            "end": "2027-09-10T12:00:00"
+          },
+          {
+            "start": "2027-09-11T08:00:00",
+            "end": "2027-09-11T12:00:00"
+          },
+          {
+            "start": "2027-09-12T08:00:00",
+            "end": "2027-09-12T12:00:00"
+          }
+        ],
+        "commitments": [],
+        "profile": {
+          "daily_work_limit_minutes": 240,
+          "minimum_session_minutes": 30,
+          "maximum_session_minutes": 120,
+          "earliest_work_hour": 8,
+          "latest_work_hour": 21,
+          "preferred_start_hour": 10,
+          "sleep_start_hour": 22,
+          "sleep_end_hour": 7
+        },
+        "slot_minutes": 30
+      }
+    },
+    {
+      "case_id": 24,
+      "scenario": "feasible profile and deadline variation",
+      "request": {
+        "planning_start": "2027-09-08T08:00:00",
+        "planning_end": "2027-09-15T22:00:00",
+        "tasks": [
+          {
+            "task_id": "eval-24-task-1",
+            "title": "Synthetic case 24 task 1",
+            "effort_minutes": 120,
+            "due_at": "2027-09-13T20:00:00",
+            "grade_weight": 15.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-24-task-2",
+            "title": "Synthetic case 24 task 2",
+            "effort_minutes": 45,
+            "due_at": "2027-09-12T20:00:00",
+            "grade_weight": 20.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-24-task-3",
+            "title": "Synthetic case 24 task 3",
+            "effort_minutes": 75,
+            "due_at": "2027-09-13T20:00:00",
+            "grade_weight": 25.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-24-task-4",
+            "title": "Synthetic case 24 task 4",
+            "effort_minutes": 60,
+            "due_at": "2027-09-12T20:00:00",
+            "grade_weight": 30.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          }
+        ],
+        "availability": [
+          {
+            "start": "2027-09-08T08:00:00",
+            "end": "2027-09-08T12:00:00"
+          },
+          {
+            "start": "2027-09-09T08:00:00",
+            "end": "2027-09-09T12:00:00"
+          },
+          {
+            "start": "2027-09-10T08:00:00",
+            "end": "2027-09-10T12:00:00"
+          },
+          {
+            "start": "2027-09-11T08:00:00",
+            "end": "2027-09-11T12:00:00"
+          },
+          {
+            "start": "2027-09-12T08:00:00",
+            "end": "2027-09-12T12:00:00"
+          },
+          {
+            "start": "2027-09-13T08:00:00",
+            "end": "2027-09-13T12:00:00"
+          }
+        ],
+        "commitments": [],
+        "profile": {
+          "daily_work_limit_minutes": 240,
+          "minimum_session_minutes": 30,
+          "maximum_session_minutes": 120,
+          "earliest_work_hour": 8,
+          "latest_work_hour": 21,
+          "preferred_start_hour": 11,
+          "sleep_start_hour": 22,
+          "sleep_end_hour": 7
+        },
+        "slot_minutes": 30
+      }
+    },
+    {
+      "case_id": 25,
+      "scenario": "feasible profile and deadline variation",
+      "request": {
+        "planning_start": "2027-09-09T08:00:00",
+        "planning_end": "2027-09-16T22:00:00",
+        "tasks": [
+          {
+            "task_id": "eval-25-task-1",
+            "title": "Synthetic case 25 task 1",
+            "effort_minutes": 120,
+            "due_at": "2027-09-14T20:00:00",
+            "grade_weight": 15.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          }
+        ],
+        "availability": [
+          {
+            "start": "2027-09-09T08:00:00",
+            "end": "2027-09-09T12:00:00"
+          },
+          {
+            "start": "2027-09-10T08:00:00",
+            "end": "2027-09-10T12:00:00"
+          },
+          {
+            "start": "2027-09-11T08:00:00",
+            "end": "2027-09-11T12:00:00"
+          },
+          {
+            "start": "2027-09-12T08:00:00",
+            "end": "2027-09-12T12:00:00"
+          },
+          {
+            "start": "2027-09-13T08:00:00",
+            "end": "2027-09-13T12:00:00"
+          },
+          {
+            "start": "2027-09-14T08:00:00",
+            "end": "2027-09-14T12:00:00"
+          }
+        ],
+        "commitments": [],
+        "profile": {
+          "daily_work_limit_minutes": 300,
+          "minimum_session_minutes": 30,
+          "maximum_session_minutes": 120,
+          "earliest_work_hour": 8,
+          "latest_work_hour": 21,
+          "preferred_start_hour": 8,
+          "sleep_start_hour": 22,
+          "sleep_end_hour": 7
+        },
+        "slot_minutes": 30
+      }
+    },
+    {
+      "case_id": 26,
+      "scenario": "capacity stress requiring triage",
+      "request": {
+        "planning_start": "2027-09-10T08:00:00",
+        "planning_end": "2027-09-17T22:00:00",
+        "tasks": [
+          {
+            "task_id": "eval-26-task-1",
+            "title": "Synthetic case 26 task 1",
+            "effort_minutes": 120,
+            "due_at": "2027-09-11T12:00:00",
+            "grade_weight": 15.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-26-task-2",
+            "title": "Synthetic case 26 task 2",
+            "effort_minutes": 120,
+            "due_at": "2027-09-11T12:00:00",
+            "grade_weight": 20.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-26-task-3",
+            "title": "Synthetic case 26 task 3",
+            "effort_minutes": 120,
+            "due_at": "2027-09-11T12:00:00",
+            "grade_weight": 25.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-26-task-4",
+            "title": "Synthetic case 26 task 4",
+            "effort_minutes": 120,
+            "due_at": "2027-09-11T12:00:00",
+            "grade_weight": 30.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          }
+        ],
+        "availability": [
+          {
+            "start": "2027-09-10T08:00:00",
+            "end": "2027-09-10T12:00:00"
+          }
+        ],
+        "commitments": [],
+        "profile": {
+          "daily_work_limit_minutes": 240,
+          "minimum_session_minutes": 30,
+          "maximum_session_minutes": 120,
+          "earliest_work_hour": 8,
+          "latest_work_hour": 21,
+          "preferred_start_hour": 9,
+          "sleep_start_hour": 22,
+          "sleep_end_hour": 7
+        },
+        "slot_minutes": 30
+      }
+    },
+    {
+      "case_id": 27,
+      "scenario": "feasible profile and deadline variation",
+      "request": {
+        "planning_start": "2027-09-11T08:00:00",
+        "planning_end": "2027-09-18T22:00:00",
+        "tasks": [
+          {
+            "task_id": "eval-27-task-1",
+            "title": "Synthetic case 27 task 1",
+            "effort_minutes": 45,
+            "due_at": "2027-09-16T20:00:00",
+            "grade_weight": 15.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-27-task-2",
+            "title": "Synthetic case 27 task 2",
+            "effort_minutes": 120,
+            "due_at": "2027-09-15T20:00:00",
+            "grade_weight": 20.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-27-task-3",
+            "title": "Synthetic case 27 task 3",
+            "effort_minutes": 120,
+            "due_at": "2027-09-16T20:00:00",
+            "grade_weight": 25.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          }
+        ],
+        "availability": [
+          {
+            "start": "2027-09-11T08:00:00",
+            "end": "2027-09-11T12:00:00"
+          },
+          {
+            "start": "2027-09-12T08:00:00",
+            "end": "2027-09-12T12:00:00"
+          },
+          {
+            "start": "2027-09-13T08:00:00",
+            "end": "2027-09-13T12:00:00"
+          },
+          {
+            "start": "2027-09-14T08:00:00",
+            "end": "2027-09-14T12:00:00"
+          },
+          {
+            "start": "2027-09-15T08:00:00",
+            "end": "2027-09-15T12:00:00"
+          },
+          {
+            "start": "2027-09-16T08:00:00",
+            "end": "2027-09-16T12:00:00"
+          }
+        ],
+        "commitments": [],
+        "profile": {
+          "daily_work_limit_minutes": 240,
+          "minimum_session_minutes": 30,
+          "maximum_session_minutes": 120,
+          "earliest_work_hour": 8,
+          "latest_work_hour": 21,
+          "preferred_start_hour": 10,
+          "sleep_start_hour": 22,
+          "sleep_end_hour": 7
+        },
+        "slot_minutes": 30
+      }
+    },
+    {
+      "case_id": 28,
+      "scenario": "feasible profile and deadline variation",
+      "request": {
+        "planning_start": "2027-09-12T08:00:00",
+        "planning_end": "2027-09-19T22:00:00",
+        "tasks": [
+          {
+            "task_id": "eval-28-task-1",
+            "title": "Synthetic case 28 task 1",
+            "effort_minutes": 90,
+            "due_at": "2027-09-17T20:00:00",
+            "grade_weight": 15.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-28-task-2",
+            "title": "Synthetic case 28 task 2",
+            "effort_minutes": 60,
+            "due_at": "2027-09-16T20:00:00",
+            "grade_weight": 20.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-28-task-3",
+            "title": "Synthetic case 28 task 3",
+            "effort_minutes": 120,
+            "due_at": "2027-09-17T20:00:00",
+            "grade_weight": 25.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-28-task-4",
+            "title": "Synthetic case 28 task 4",
+            "effort_minutes": 120,
+            "due_at": "2027-09-16T20:00:00",
+            "grade_weight": 30.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          }
+        ],
+        "availability": [
+          {
+            "start": "2027-09-12T08:00:00",
+            "end": "2027-09-12T12:00:00"
+          },
+          {
+            "start": "2027-09-13T08:00:00",
+            "end": "2027-09-13T12:00:00"
+          },
+          {
+            "start": "2027-09-14T08:00:00",
+            "end": "2027-09-14T12:00:00"
+          },
+          {
+            "start": "2027-09-15T08:00:00",
+            "end": "2027-09-15T12:00:00"
+          },
+          {
+            "start": "2027-09-16T08:00:00",
+            "end": "2027-09-16T12:00:00"
+          },
+          {
+            "start": "2027-09-17T08:00:00",
+            "end": "2027-09-17T12:00:00"
+          }
+        ],
+        "commitments": [],
+        "profile": {
+          "daily_work_limit_minutes": 300,
+          "minimum_session_minutes": 30,
+          "maximum_session_minutes": 120,
+          "earliest_work_hour": 8,
+          "latest_work_hour": 21,
+          "preferred_start_hour": 11,
+          "sleep_start_hour": 22,
+          "sleep_end_hour": 7
+        },
+        "slot_minutes": 30
+      }
+    },
+    {
+      "case_id": 29,
+      "scenario": "feasible profile and deadline variation",
+      "request": {
+        "planning_start": "2027-09-06T08:00:00",
+        "planning_end": "2027-09-13T22:00:00",
+        "tasks": [
+          {
+            "task_id": "eval-29-task-1",
+            "title": "Synthetic case 29 task 1",
+            "effort_minutes": 90,
+            "due_at": "2027-09-11T20:00:00",
+            "grade_weight": 15.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          }
+        ],
+        "availability": [
+          {
+            "start": "2027-09-06T08:00:00",
+            "end": "2027-09-06T12:00:00"
+          },
+          {
+            "start": "2027-09-07T08:00:00",
+            "end": "2027-09-07T12:00:00"
+          },
+          {
+            "start": "2027-09-08T08:00:00",
+            "end": "2027-09-08T12:00:00"
+          },
+          {
+            "start": "2027-09-09T08:00:00",
+            "end": "2027-09-09T12:00:00"
+          },
+          {
+            "start": "2027-09-10T08:00:00",
+            "end": "2027-09-10T12:00:00"
+          },
+          {
+            "start": "2027-09-11T08:00:00",
+            "end": "2027-09-11T12:00:00"
+          }
+        ],
+        "commitments": [],
+        "profile": {
+          "daily_work_limit_minutes": 240,
+          "minimum_session_minutes": 30,
+          "maximum_session_minutes": 120,
+          "earliest_work_hour": 8,
+          "latest_work_hour": 21,
+          "preferred_start_hour": 8,
+          "sleep_start_hour": 22,
+          "sleep_end_hour": 7
+        },
+        "slot_minutes": 30
+      }
+    },
+    {
+      "case_id": 30,
+      "scenario": "feasible profile and deadline variation",
+      "request": {
+        "planning_start": "2027-09-07T08:00:00",
+        "planning_end": "2027-09-14T22:00:00",
+        "tasks": [
+          {
+            "task_id": "eval-30-task-1",
+            "title": "Synthetic case 30 task 1",
+            "effort_minutes": 45,
+            "due_at": "2027-09-12T20:00:00",
+            "grade_weight": 15.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-30-task-2",
+            "title": "Synthetic case 30 task 2",
+            "effort_minutes": 45,
+            "due_at": "2027-09-11T20:00:00",
+            "grade_weight": 20.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          }
+        ],
+        "availability": [
+          {
+            "start": "2027-09-07T08:00:00",
+            "end": "2027-09-07T12:00:00"
+          },
+          {
+            "start": "2027-09-08T08:00:00",
+            "end": "2027-09-08T12:00:00"
+          },
+          {
+            "start": "2027-09-09T08:00:00",
+            "end": "2027-09-09T12:00:00"
+          },
+          {
+            "start": "2027-09-10T08:00:00",
+            "end": "2027-09-10T12:00:00"
+          },
+          {
+            "start": "2027-09-11T08:00:00",
+            "end": "2027-09-11T12:00:00"
+          },
+          {
+            "start": "2027-09-12T08:00:00",
+            "end": "2027-09-12T12:00:00"
+          }
+        ],
+        "commitments": [
+          {
+            "label": "synthetic work shift",
+            "start": "2027-09-09T09:00:00",
+            "end": "2027-09-09T11:00:00"
+          }
+        ],
+        "profile": {
+          "daily_work_limit_minutes": 240,
+          "minimum_session_minutes": 30,
+          "maximum_session_minutes": 120,
+          "earliest_work_hour": 8,
+          "latest_work_hour": 21,
+          "preferred_start_hour": 9,
+          "sleep_start_hour": 22,
+          "sleep_end_hour": 7
+        },
+        "slot_minutes": 30
+      }
+    },
+    {
+      "case_id": 31,
+      "scenario": "capacity stress requiring triage",
+      "request": {
+        "planning_start": "2027-09-08T08:00:00",
+        "planning_end": "2027-09-15T22:00:00",
+        "tasks": [
+          {
+            "task_id": "eval-31-task-1",
+            "title": "Synthetic case 31 task 1",
+            "effort_minutes": 120,
+            "due_at": "2027-09-09T12:00:00",
+            "grade_weight": 15.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-31-task-2",
+            "title": "Synthetic case 31 task 2",
+            "effort_minutes": 120,
+            "due_at": "2027-09-09T12:00:00",
+            "grade_weight": 20.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-31-task-3",
+            "title": "Synthetic case 31 task 3",
+            "effort_minutes": 120,
+            "due_at": "2027-09-09T12:00:00",
+            "grade_weight": 25.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-31-task-4",
+            "title": "Synthetic case 31 task 4",
+            "effort_minutes": 120,
+            "due_at": "2027-09-09T12:00:00",
+            "grade_weight": 30.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          }
+        ],
+        "availability": [
+          {
+            "start": "2027-09-08T08:00:00",
+            "end": "2027-09-08T12:00:00"
+          }
+        ],
+        "commitments": [],
+        "profile": {
+          "daily_work_limit_minutes": 300,
+          "minimum_session_minutes": 30,
+          "maximum_session_minutes": 120,
+          "earliest_work_hour": 8,
+          "latest_work_hour": 21,
+          "preferred_start_hour": 10,
+          "sleep_start_hour": 22,
+          "sleep_end_hour": 7
+        },
+        "slot_minutes": 30
+      }
+    },
+    {
+      "case_id": 32,
+      "scenario": "feasible profile and deadline variation",
+      "request": {
+        "planning_start": "2027-09-09T08:00:00",
+        "planning_end": "2027-09-16T22:00:00",
+        "tasks": [
+          {
+            "task_id": "eval-32-task-1",
+            "title": "Synthetic case 32 task 1",
+            "effort_minutes": 90,
+            "due_at": "2027-09-14T20:00:00",
+            "grade_weight": 15.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-32-task-2",
+            "title": "Synthetic case 32 task 2",
+            "effort_minutes": 45,
+            "due_at": "2027-09-13T20:00:00",
+            "grade_weight": 20.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-32-task-3",
+            "title": "Synthetic case 32 task 3",
+            "effort_minutes": 45,
+            "due_at": "2027-09-14T20:00:00",
+            "grade_weight": 25.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-32-task-4",
+            "title": "Synthetic case 32 task 4",
+            "effort_minutes": 75,
+            "due_at": "2027-09-13T20:00:00",
+            "grade_weight": 30.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          }
+        ],
+        "availability": [
+          {
+            "start": "2027-09-09T08:00:00",
+            "end": "2027-09-09T12:00:00"
+          },
+          {
+            "start": "2027-09-10T08:00:00",
+            "end": "2027-09-10T12:00:00"
+          },
+          {
+            "start": "2027-09-11T08:00:00",
+            "end": "2027-09-11T12:00:00"
+          },
+          {
+            "start": "2027-09-12T08:00:00",
+            "end": "2027-09-12T12:00:00"
+          },
+          {
+            "start": "2027-09-13T08:00:00",
+            "end": "2027-09-13T12:00:00"
+          },
+          {
+            "start": "2027-09-14T08:00:00",
+            "end": "2027-09-14T12:00:00"
+          }
+        ],
+        "commitments": [],
+        "profile": {
+          "daily_work_limit_minutes": 240,
+          "minimum_session_minutes": 30,
+          "maximum_session_minutes": 120,
+          "earliest_work_hour": 8,
+          "latest_work_hour": 21,
+          "preferred_start_hour": 11,
+          "sleep_start_hour": 22,
+          "sleep_end_hour": 7
+        },
+        "slot_minutes": 30
+      }
+    },
+    {
+      "case_id": 33,
+      "scenario": "feasible profile and deadline variation",
+      "request": {
+        "planning_start": "2027-09-10T08:00:00",
+        "planning_end": "2027-09-17T22:00:00",
+        "tasks": [
+          {
+            "task_id": "eval-33-task-1",
+            "title": "Synthetic case 33 task 1",
+            "effort_minutes": 75,
+            "due_at": "2027-09-15T20:00:00",
+            "grade_weight": 15.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          }
+        ],
+        "availability": [
+          {
+            "start": "2027-09-10T08:00:00",
+            "end": "2027-09-10T12:00:00"
+          },
+          {
+            "start": "2027-09-11T08:00:00",
+            "end": "2027-09-11T12:00:00"
+          },
+          {
+            "start": "2027-09-12T08:00:00",
+            "end": "2027-09-12T12:00:00"
+          },
+          {
+            "start": "2027-09-13T08:00:00",
+            "end": "2027-09-13T12:00:00"
+          },
+          {
+            "start": "2027-09-14T08:00:00",
+            "end": "2027-09-14T12:00:00"
+          },
+          {
+            "start": "2027-09-15T08:00:00",
+            "end": "2027-09-15T12:00:00"
+          }
+        ],
+        "commitments": [],
+        "profile": {
+          "daily_work_limit_minutes": 240,
+          "minimum_session_minutes": 30,
+          "maximum_session_minutes": 120,
+          "earliest_work_hour": 8,
+          "latest_work_hour": 21,
+          "preferred_start_hour": 8,
+          "sleep_start_hour": 22,
+          "sleep_end_hour": 7
+        },
+        "slot_minutes": 30
+      }
+    },
+    {
+      "case_id": 34,
+      "scenario": "feasible profile and deadline variation",
+      "request": {
+        "planning_start": "2027-09-11T08:00:00",
+        "planning_end": "2027-09-18T22:00:00",
+        "tasks": [
+          {
+            "task_id": "eval-34-task-1",
+            "title": "Synthetic case 34 task 1",
+            "effort_minutes": 75,
+            "due_at": "2027-09-16T20:00:00",
+            "grade_weight": 15.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-34-task-2",
+            "title": "Synthetic case 34 task 2",
+            "effort_minutes": 60,
+            "due_at": "2027-09-15T20:00:00",
+            "grade_weight": 20.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          }
+        ],
+        "availability": [
+          {
+            "start": "2027-09-11T08:00:00",
+            "end": "2027-09-11T12:00:00"
+          },
+          {
+            "start": "2027-09-12T08:00:00",
+            "end": "2027-09-12T12:00:00"
+          },
+          {
+            "start": "2027-09-13T08:00:00",
+            "end": "2027-09-13T12:00:00"
+          },
+          {
+            "start": "2027-09-14T08:00:00",
+            "end": "2027-09-14T12:00:00"
+          },
+          {
+            "start": "2027-09-15T08:00:00",
+            "end": "2027-09-15T12:00:00"
+          },
+          {
+            "start": "2027-09-16T08:00:00",
+            "end": "2027-09-16T12:00:00"
+          }
+        ],
+        "commitments": [
+          {
+            "label": "synthetic work shift",
+            "start": "2027-09-13T09:00:00",
+            "end": "2027-09-13T11:00:00"
+          }
+        ],
+        "profile": {
+          "daily_work_limit_minutes": 300,
+          "minimum_session_minutes": 30,
+          "maximum_session_minutes": 120,
+          "earliest_work_hour": 8,
+          "latest_work_hour": 21,
+          "preferred_start_hour": 9,
+          "sleep_start_hour": 22,
+          "sleep_end_hour": 7
+        },
+        "slot_minutes": 30
+      }
+    },
+    {
+      "case_id": 35,
+      "scenario": "feasible profile and deadline variation",
+      "request": {
+        "planning_start": "2027-09-12T08:00:00",
+        "planning_end": "2027-09-19T22:00:00",
+        "tasks": [
+          {
+            "task_id": "eval-35-task-1",
+            "title": "Synthetic case 35 task 1",
+            "effort_minutes": 60,
+            "due_at": "2027-09-17T20:00:00",
+            "grade_weight": 15.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-35-task-2",
+            "title": "Synthetic case 35 task 2",
+            "effort_minutes": 45,
+            "due_at": "2027-09-16T20:00:00",
+            "grade_weight": 20.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-35-task-3",
+            "title": "Synthetic case 35 task 3",
+            "effort_minutes": 75,
+            "due_at": "2027-09-17T20:00:00",
+            "grade_weight": 25.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          }
+        ],
+        "availability": [
+          {
+            "start": "2027-09-12T08:00:00",
+            "end": "2027-09-12T12:00:00"
+          },
+          {
+            "start": "2027-09-13T08:00:00",
+            "end": "2027-09-13T12:00:00"
+          },
+          {
+            "start": "2027-09-14T08:00:00",
+            "end": "2027-09-14T12:00:00"
+          },
+          {
+            "start": "2027-09-15T08:00:00",
+            "end": "2027-09-15T12:00:00"
+          },
+          {
+            "start": "2027-09-16T08:00:00",
+            "end": "2027-09-16T12:00:00"
+          },
+          {
+            "start": "2027-09-17T08:00:00",
+            "end": "2027-09-17T12:00:00"
+          }
+        ],
+        "commitments": [],
+        "profile": {
+          "daily_work_limit_minutes": 240,
+          "minimum_session_minutes": 30,
+          "maximum_session_minutes": 120,
+          "earliest_work_hour": 8,
+          "latest_work_hour": 21,
+          "preferred_start_hour": 10,
+          "sleep_start_hour": 22,
+          "sleep_end_hour": 7
+        },
+        "slot_minutes": 30
+      }
+    },
+    {
+      "case_id": 36,
+      "scenario": "capacity stress requiring triage",
+      "request": {
+        "planning_start": "2027-09-06T08:00:00",
+        "planning_end": "2027-09-13T22:00:00",
+        "tasks": [
+          {
+            "task_id": "eval-36-task-1",
+            "title": "Synthetic case 36 task 1",
+            "effort_minutes": 120,
+            "due_at": "2027-09-07T12:00:00",
+            "grade_weight": 15.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-36-task-2",
+            "title": "Synthetic case 36 task 2",
+            "effort_minutes": 120,
+            "due_at": "2027-09-07T12:00:00",
+            "grade_weight": 20.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-36-task-3",
+            "title": "Synthetic case 36 task 3",
+            "effort_minutes": 120,
+            "due_at": "2027-09-07T12:00:00",
+            "grade_weight": 25.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-36-task-4",
+            "title": "Synthetic case 36 task 4",
+            "effort_minutes": 120,
+            "due_at": "2027-09-07T12:00:00",
+            "grade_weight": 30.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          }
+        ],
+        "availability": [
+          {
+            "start": "2027-09-06T08:00:00",
+            "end": "2027-09-06T12:00:00"
+          }
+        ],
+        "commitments": [],
+        "profile": {
+          "daily_work_limit_minutes": 240,
+          "minimum_session_minutes": 30,
+          "maximum_session_minutes": 120,
+          "earliest_work_hour": 8,
+          "latest_work_hour": 21,
+          "preferred_start_hour": 11,
+          "sleep_start_hour": 22,
+          "sleep_end_hour": 7
+        },
+        "slot_minutes": 30
+      }
+    },
+    {
+      "case_id": 37,
+      "scenario": "feasible profile and deadline variation",
+      "request": {
+        "planning_start": "2027-09-07T08:00:00",
+        "planning_end": "2027-09-14T22:00:00",
+        "tasks": [
+          {
+            "task_id": "eval-37-task-1",
+            "title": "Synthetic case 37 task 1",
+            "effort_minutes": 90,
+            "due_at": "2027-09-12T20:00:00",
+            "grade_weight": 15.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          }
+        ],
+        "availability": [
+          {
+            "start": "2027-09-07T08:00:00",
+            "end": "2027-09-07T12:00:00"
+          },
+          {
+            "start": "2027-09-08T08:00:00",
+            "end": "2027-09-08T12:00:00"
+          },
+          {
+            "start": "2027-09-09T08:00:00",
+            "end": "2027-09-09T12:00:00"
+          },
+          {
+            "start": "2027-09-10T08:00:00",
+            "end": "2027-09-10T12:00:00"
+          },
+          {
+            "start": "2027-09-11T08:00:00",
+            "end": "2027-09-11T12:00:00"
+          },
+          {
+            "start": "2027-09-12T08:00:00",
+            "end": "2027-09-12T12:00:00"
+          }
+        ],
+        "commitments": [],
+        "profile": {
+          "daily_work_limit_minutes": 300,
+          "minimum_session_minutes": 30,
+          "maximum_session_minutes": 120,
+          "earliest_work_hour": 8,
+          "latest_work_hour": 21,
+          "preferred_start_hour": 8,
+          "sleep_start_hour": 22,
+          "sleep_end_hour": 7
+        },
+        "slot_minutes": 30
+      }
+    },
+    {
+      "case_id": 38,
+      "scenario": "feasible profile and deadline variation",
+      "request": {
+        "planning_start": "2027-09-08T08:00:00",
+        "planning_end": "2027-09-15T22:00:00",
+        "tasks": [
+          {
+            "task_id": "eval-38-task-1",
+            "title": "Synthetic case 38 task 1",
+            "effort_minutes": 60,
+            "due_at": "2027-09-13T20:00:00",
+            "grade_weight": 15.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-38-task-2",
+            "title": "Synthetic case 38 task 2",
+            "effort_minutes": 75,
+            "due_at": "2027-09-12T20:00:00",
+            "grade_weight": 20.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          }
+        ],
+        "availability": [
+          {
+            "start": "2027-09-08T08:00:00",
+            "end": "2027-09-08T12:00:00"
+          },
+          {
+            "start": "2027-09-09T08:00:00",
+            "end": "2027-09-09T12:00:00"
+          },
+          {
+            "start": "2027-09-10T08:00:00",
+            "end": "2027-09-10T12:00:00"
+          },
+          {
+            "start": "2027-09-11T08:00:00",
+            "end": "2027-09-11T12:00:00"
+          },
+          {
+            "start": "2027-09-12T08:00:00",
+            "end": "2027-09-12T12:00:00"
+          },
+          {
+            "start": "2027-09-13T08:00:00",
+            "end": "2027-09-13T12:00:00"
+          }
+        ],
+        "commitments": [
+          {
+            "label": "synthetic work shift",
+            "start": "2027-09-10T09:00:00",
+            "end": "2027-09-10T11:00:00"
+          }
+        ],
+        "profile": {
+          "daily_work_limit_minutes": 240,
+          "minimum_session_minutes": 30,
+          "maximum_session_minutes": 120,
+          "earliest_work_hour": 8,
+          "latest_work_hour": 21,
+          "preferred_start_hour": 9,
+          "sleep_start_hour": 22,
+          "sleep_end_hour": 7
+        },
+        "slot_minutes": 30
+      }
+    },
+    {
+      "case_id": 39,
+      "scenario": "feasible profile and deadline variation",
+      "request": {
+        "planning_start": "2027-09-09T08:00:00",
+        "planning_end": "2027-09-16T22:00:00",
+        "tasks": [
+          {
+            "task_id": "eval-39-task-1",
+            "title": "Synthetic case 39 task 1",
+            "effort_minutes": 75,
+            "due_at": "2027-09-14T20:00:00",
+            "grade_weight": 15.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-39-task-2",
+            "title": "Synthetic case 39 task 2",
+            "effort_minutes": 120,
+            "due_at": "2027-09-13T20:00:00",
+            "grade_weight": 20.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-39-task-3",
+            "title": "Synthetic case 39 task 3",
+            "effort_minutes": 60,
+            "due_at": "2027-09-14T20:00:00",
+            "grade_weight": 25.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          }
+        ],
+        "availability": [
+          {
+            "start": "2027-09-09T08:00:00",
+            "end": "2027-09-09T12:00:00"
+          },
+          {
+            "start": "2027-09-10T08:00:00",
+            "end": "2027-09-10T12:00:00"
+          },
+          {
+            "start": "2027-09-11T08:00:00",
+            "end": "2027-09-11T12:00:00"
+          },
+          {
+            "start": "2027-09-12T08:00:00",
+            "end": "2027-09-12T12:00:00"
+          },
+          {
+            "start": "2027-09-13T08:00:00",
+            "end": "2027-09-13T12:00:00"
+          },
+          {
+            "start": "2027-09-14T08:00:00",
+            "end": "2027-09-14T12:00:00"
+          }
+        ],
+        "commitments": [],
+        "profile": {
+          "daily_work_limit_minutes": 240,
+          "minimum_session_minutes": 30,
+          "maximum_session_minutes": 120,
+          "earliest_work_hour": 8,
+          "latest_work_hour": 21,
+          "preferred_start_hour": 10,
+          "sleep_start_hour": 22,
+          "sleep_end_hour": 7
+        },
+        "slot_minutes": 30
+      }
+    },
+    {
+      "case_id": 40,
+      "scenario": "feasible profile and deadline variation",
+      "request": {
+        "planning_start": "2027-09-10T08:00:00",
+        "planning_end": "2027-09-17T22:00:00",
+        "tasks": [
+          {
+            "task_id": "eval-40-task-1",
+            "title": "Synthetic case 40 task 1",
+            "effort_minutes": 60,
+            "due_at": "2027-09-15T20:00:00",
+            "grade_weight": 15.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-40-task-2",
+            "title": "Synthetic case 40 task 2",
+            "effort_minutes": 75,
+            "due_at": "2027-09-14T20:00:00",
+            "grade_weight": 20.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-40-task-3",
+            "title": "Synthetic case 40 task 3",
+            "effort_minutes": 90,
+            "due_at": "2027-09-15T20:00:00",
+            "grade_weight": 25.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          },
+          {
+            "task_id": "eval-40-task-4",
+            "title": "Synthetic case 40 task 4",
+            "effort_minutes": 120,
+            "due_at": "2027-09-14T20:00:00",
+            "grade_weight": 30.0,
+            "calibration_key": null,
+            "effort_history_minutes": [],
+            "due_time_assumed": false,
+            "effort_estimate_source": null
+          }
+        ],
+        "availability": [
+          {
+            "start": "2027-09-10T08:00:00",
+            "end": "2027-09-10T12:00:00"
+          },
+          {
+            "start": "2027-09-11T08:00:00",
+            "end": "2027-09-11T12:00:00"
+          },
+          {
+            "start": "2027-09-12T08:00:00",
+            "end": "2027-09-12T12:00:00"
+          },
+          {
+            "start": "2027-09-13T08:00:00",
+            "end": "2027-09-13T12:00:00"
+          },
+          {
+            "start": "2027-09-14T08:00:00",
+            "end": "2027-09-14T12:00:00"
+          },
+          {
+            "start": "2027-09-15T08:00:00",
+            "end": "2027-09-15T12:00:00"
+          }
+        ],
+        "commitments": [],
+        "profile": {
+          "daily_work_limit_minutes": 300,
+          "minimum_session_minutes": 30,
+          "maximum_session_minutes": 120,
+          "earliest_work_hour": 8,
+          "latest_work_hour": 21,
+          "preferred_start_hour": 11,
+          "sleep_start_hour": 22,
+          "sleep_end_hour": 7
+        },
+        "slot_minutes": 30
+      }
+    }
+  ]
+}

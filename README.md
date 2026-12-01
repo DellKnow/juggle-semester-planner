@@ -21,7 +21,7 @@ Juggle is a proposed semester planner that turns syllabi, work shifts, and other
 
 ## Current implementation
 
-The repository contains the Part 1 evaluation prototype, a Part 3 solver/verifier, a Stage 4 backend replanner, a standalone Gradio UI, a read-only Canvas To-do connector, and local SQLite persistence for the schedule board. Document upload, date resolution, LLM integration in the product, user accounts, and a UI for choosing triage options are not yet connected.
+The backend now includes PDF text extraction, guarded structured syllabus extraction, deterministic date resolution, persisted planning inputs, Canvas To-do normalization, request assembly, solver/verifier/replanning, and a synthetic evaluation bundle. The Gradio prototype remains a separate UI layer; no product chat or UI flow is connected to the syllabus extraction service yet. There is still no authentication or multi-user deployment.
 
 ## UI prototype
 
@@ -154,6 +154,96 @@ before independent verification. The separate Part 1 B1 runner is an evaluation
 prototype that sends syllabus text to a model; its injection flag is a model
 output, not a hard security filter, and it is not used by the replanner.
 
+## Backend intake and persisted planning inputs
+
+`juggle/backend.py` exposes `JuggleBackend` for Python callers. `PlannerStore`
+in `juggle/planner_store.py` stores profiles, tasks, availability, commitments,
+and short source quotes in the ignored local database
+`results/planner.sqlite3`. Source references are document hashes; raw PDFs,
+Canvas tokens, and API keys are not saved there. The database is local and is
+not encrypted or multi-user storage.
+
+Initialize a local profile and its availability/commitments before importing a
+syllabus. Keep all datetimes consistently timezone-aware or consistently naive;
+using a named timezone such as `America/Denver` is recommended for real data.
+
+```python
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+from juggle.planning import AvailabilityWindow, FixedCommitment, UserProfile
+from juggle.planner_store import PlannerStore
+
+store = PlannerStore()
+store.save_inputs(
+    "local",
+    profile=UserProfile(),
+    tasks=[],
+    availability=[AvailabilityWindow(
+        start=datetime(2027, 9, 1, 8, tzinfo=ZoneInfo("America/Denver")),
+        end=datetime(2027, 9, 1, 12, tzinfo=ZoneInfo("America/Denver")),
+    )],
+    commitments=[FixedCommitment(
+        label="Work",
+        start=datetime(2027, 9, 1, 13, tzinfo=ZoneInfo("America/Denver")),
+        end=datetime(2027, 9, 1, 17, tzinfo=ZoneInfo("America/Denver")),
+    )],
+)
+```
+
+Use `JuggleBackend.import_syllabus(profile_id, pdf_path, OpenAI(), model=...)`
+to extract tasks. The caller must supply course calendar context and can
+override effort estimates by task title. Otherwise a visible default effort
+policy is applied by deliverable type; each task retains whether its estimate
+came from the user, the policy, or another caller. Dates the resolver cannot prove are
+returned in `SyllabusTaskBuild.pending` for clarification and are not scheduled.
+When no due time is present, the current rule assumes 23:59 and reports that
+assumption. The resolver handles explicit ISO/month dates, "weekday of week N"
+with a week-one Monday, and week offsets from a known anchor; unsupported or
+ambiguous expressions stay unresolved.
+
+PDF intake is limited to 10 MB, 80 pages, and 160,000 extracted characters.
+It extracts selectable text only; scanned documents need OCR first. Before an
+LLM call, the intake path redacts common email, phone, SSN, and URL patterns and
+blocks several known instruction-injection patterns. The model receives no
+tools. Strict structured output is checked against page quotes; titles,
+deadlines, due times, and percentage grade weights must appear in their cited
+quote before tasks can enter the local planner. This is a finite preflight filter, so it
+cannot prove that every novel adversarial phrase will be detected. Extracted
+names and other unrecognized identifiers may still be present in source text.
+The resolver, solver, and verifier remain deterministic and do not execute
+document instructions.
+
+Canvas is still read-only. A caller can use `CanvasClient.fetch_todo()` and pass
+the returned allowlisted items to `JuggleBackend.import_canvas_todo(...)` with
+an effort estimate for each stable local planning task ID. Items without due
+dates or estimates are returned as pending. Canvas credentials stay with the
+caller and are not written to the planner database. `schedule_request(...)`
+combines saved inputs with optional Canvas tasks into a validated
+`ScheduleRequest`; `replan(...)` invokes the existing backend replan service,
+which verifies before saving and leaves the board unchanged when triage is
+needed.
+
+## Solver evaluation bundle
+
+`data/planner_evaluation_cases.json` contains 40 reproducible synthetic
+requests, including profile changes, fixed commitments, and eight overload
+cases. Regenerate it or run the solver and effort simulation without API calls:
+
+```bash
+python -m juggle.backend_cli make-cases --count 40 --seed 470
+python -m juggle.backend_cli evaluate --scenarios 1000 --seed 470
+```
+
+The latest report is `results/planner_evaluation.json`: all 40 cases passed
+independent verification, all 24 returned triage options verified, and the
+1,000-scenario effort simulation completed. In that synthetic run, 775/1,000
+whole schedules and 89.67% of individual tasks completed within their allocated
+blocks. The simulation treats planned effort as a P80 estimate and samples
+actual effort from a stated lognormal distribution; it does not model a person
+rescheduling during the week. These figures describe the synthetic benchmark,
+not real student outcomes.
+
 ## Part 3: solver and verifier prototype
 
 The solver in `juggle/solver.py` uses OR-Tools CP-SAT on a configurable time grid. It places tasks in one or more sessions and treats deadlines, availability, fixed commitments, work hours, sleep, session lengths, and daily study capacity as hard constraints. Every generated plan is checked by the independent verifier before it is returned. If the full workload does not fit, `solve_with_triage` searches for up to three feasible alternatives ordered by deferred grade weight. Search is bounded; with larger task sets, options are ranked among the candidate subsets checked.
@@ -169,4 +259,4 @@ python -m pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-This is not yet a full Part 3 evaluation: the 40-case bundle, 1,000 effort-scenario on-time simulation, and measured zero-violation results have not been produced. Automatic construction of requests from validated syllabus deliverables and student availability is pending. The Stage 4 unit suite currently passes 36 tests and 10 subtests.
+The current suite covers date resolution, source-backed syllabus extraction and guardrails, local input persistence, request assembly, Canvas normalization, solver/verifier behavior, and replanning. Run it with `python -m pytest`; the current result is 47 tests and 10 subtests passing.
