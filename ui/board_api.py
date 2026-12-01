@@ -1,7 +1,7 @@
 """Stateless board actions for the UI and future AI tool calls.
 
-Each mutation returns a new event list. The caller owns persistence; the UI
-saves successful changes through ui/board_storage.py. AI tools can reuse these
+Each mutation returns a new event list. The UI applies these operations to the
+latest saved board through ui/board_storage.py. AI tools can reuse these
 operations without importing UI widgets.
 """
 
@@ -51,9 +51,9 @@ def move(
 
 
 def mark_done(
-    events: BoardEvents, event_id: str, actual_minutes: int
+    events: BoardEvents, event_id: str, actual_minutes: float | None = None
 ) -> BoardEvents:
-    """Complete a study block and record actual effort in whole minutes."""
+    """Complete a study block, optionally recording actual effort in whole minutes."""
     return complete_event(events, event_id, actual_minutes)
 
 

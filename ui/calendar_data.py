@@ -2,6 +2,7 @@
 
 import calendar
 from datetime import date, datetime, time, timedelta
+from math import isfinite
 from uuid import uuid4
 
 
@@ -126,10 +127,16 @@ def complete_event(events: list[dict], event_id: str, minutes: float | None) -> 
         raise ValueError("Select an existing event first.")
     if event["type"] != "Study":
         raise ValueError("Only study events can be marked complete.")
-    if minutes is None or minutes <= 0 or int(minutes) != minutes:
+    if minutes is not None and (
+        not isfinite(minutes) or minutes <= 0 or int(minutes) != minutes
+    ):
         raise ValueError("Enter a positive whole number of minutes.")
     return [
-        {**item, "completed": True, "actual_minutes": int(minutes)}
+        {
+            **item,
+            "completed": True,
+            "actual_minutes": int(minutes) if minutes is not None else None,
+        }
         if item["id"] == event_id else item
         for item in events
     ]

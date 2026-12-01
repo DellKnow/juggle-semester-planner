@@ -1,4 +1,4 @@
-# Juggle
+﻿# Juggle
 
 Juggle is a proposed semester planner that turns syllabi, work shifts, and other commitments into a schedule students can follow. It targets students taking several courses while working or commuting. The project combines language-model extraction with a date resolver, a constraint solver, and an independent verifier.
 
@@ -34,27 +34,26 @@ one local board with no user accounts. Click an event to see its inline details
 and actions, or select
 **+** to open a blank form. Day and week views show a scrollable 24-hour grid
 with overlapping events side by side; month view shows a date grid. Use the
-event list below the time grid to select very short or crowded events.
+event list below the time grid to select very short or crowded events. Use
+**Refresh** to fetch changes made in another session. Changes to different
+events are preserved; conflicting edits to the same event are rejected until
+the schedule is refreshed.
 
-Board operations live separately in `ui/board_api.py`. Its add, edit, move,
-completion, delete, list, and conflict methods return updated event lists. The
-UI persists successful changes through `ui/board_storage.py`. The ignored
-database at `results/board.sqlite3` stores event titles, dates, types, task
-links, completion state, and actual effort.
+Board operations live separately in ui/board_api.py. The API provides add,
+edit, move, mark_done, mark_pending, delete, get_event, list_events, and
+find_conflicts. Mutations return an updated event list so a future AI tool
+adapter can apply the result to the active board state. The UI uses this same
+API for its add, edit, delete, completion, and event-selection actions, and
+applies mutations to the latest stored board in a transaction.
 
 With Python 3.11 or newer, install dependencies and run the local UI:
 
-    python -m pip install -r requirements.txt
-    python UI.py
+```powershell
+python -m pip install -r requirements.txt
+python UI.py
+```
 
-Open the local URL printed in the terminal and expand Canvas To-do. Enter your
-Canvas site origin (for example, `https://canvas.yourschool.edu`) and your
-own access token, then select Load Canvas To-do. You can generate a personal
-token in Canvas under Profile menu > Approved Integrations. The password field is
-cleared after the request; the prototype does not write the token to disk or
-schedule data. Canvas
-allows manually generated tokens for testing your own app, while apps used by
-multiple people must use OAuth. The supporting UI code is in
+Open the local URL printed in the terminal. The supporting UI code is in
 `ui/`. Keep the prototype local: it does not provide user authentication.
 
 ## OpenAI API key
@@ -135,7 +134,8 @@ The backend adds protected board events as fixed commitments, uses the current
 pending blocks as continuity hints, applies saved effort history, and generates
 a new schedule. It independently verifies the result before atomically updating
 the board. Valid blocks stay at their current times where possible, after keeping
-the number of study sessions minimal.
+the number of study sessions minimal. If the board changes while a plan is being
+generated or verified, saving is rejected; refresh the schedule and retry.
 
 If the full workload does not fit, `replan_board` returns up to three ranked,
 verified `TriageOption`s and leaves the saved board unchanged. A backend caller

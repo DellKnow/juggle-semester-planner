@@ -21,6 +21,14 @@ from juggle.canvas_client import CanvasClient, CanvasClientError
 UI_DIR = Path(__file__).parent
 
 
+def completion_text(event):
+    if not event["completed"]:
+        return "Not completed."
+    if event["actual_minutes"] is None:
+        return "Completed."
+    return f"Completed in {event['actual_minutes']} minutes."
+
+
 def create_app() -> gr.Blocks:
     today = date.today()
     board_store = BoardStore()
@@ -55,6 +63,7 @@ def create_app() -> gr.Blocks:
                     )
                     next_button = gr.Button(">", size="sm", scale=0, min_width=40, elem_id="calendar-next")
                     add_button = gr.Button("+", size="sm", scale=0, min_width=40, elem_id="calendar-add", variant="primary")
+                    refresh_button = gr.Button("Refresh", size="sm", scale=0, min_width=65)
                 calendar = gr.HTML(
                     value=render_calendar,
                     inputs=[events, selected_date, view],
@@ -107,7 +116,7 @@ def create_app() -> gr.Blocks:
                 end = gr.Textbox(label="End (YYYY-MM-DD HH:MM)")
             completion = gr.Markdown()
             with gr.Row():
-                actual_minutes = gr.Number(label="Actual minutes", minimum=1, precision=0)
+                actual_minutes = gr.Number(label="Actual minutes (optional)", minimum=1, precision=0)
                 save = gr.Button("Save", variant="primary")
                 complete = gr.Button("Mark complete")
                 delete = gr.Button("Delete", variant="stop")
@@ -119,14 +128,10 @@ def create_app() -> gr.Blocks:
         ]
 
         def show_event(event):
-            completed = (
-                f"Completed in {event['actual_minutes']} minutes."
-                if event["completed"] else "Not completed."
-            )
             return (
                 event["id"], gr.update(visible=True), event["title"],
                 event["start"].replace("T", " "), event["end"].replace("T", " "),
-                event["type"], event["actual_minutes"], completed,
+                event["type"], event["actual_minutes"], completion_text(event),
                 gr.update(visible=True),
                 gr.update(visible=event["type"] == "Study"), "",
             )
@@ -140,21 +145,18 @@ def create_app() -> gr.Blocks:
         def save_details(event_list, event_id, name, start_text, end_text, kind):
             try:
                 if event_id is None:
-                    updated, saved_id = board_add(
-                        event_list, name, start_text, end_text, kind
+                    updated, saved_id = board_store.mutate(
+                        lambda current: board_add(current, name, start_text, end_text, kind)
                     )
                 else:
-                    updated, saved_id = board_edit(
-                        event_list, event_id, name, start_text, end_text, kind
+                    expected = get_event(event_list, event_id)
+                    updated, saved_id = board_store.mutate(
+                        lambda current: board_edit(
+                            current, event_id, name, start_text, end_text, kind
+                        ),
+                        expected,
                     )
-            except ValueError as exc:
-                return (
-                    event_list, event_id, *(gr.update() for _ in detail_outputs[1:-1]),
-                    f"**Could not save:** {exc}",
-                )
-            try:
-                board_store.save_events(updated)
-            except BoardStorageError as exc:
+            except (ValueError, BoardStorageError) as exc:
                 return (
                     event_list, event_id, *(gr.update() for _ in detail_outputs[1:-1]),
                     f"**Could not save:** {exc}",
@@ -164,12 +166,11 @@ def create_app() -> gr.Blocks:
 
         def delete_event(event_list, event_id):
             try:
-                updated = board_delete(event_list, event_id)
-            except ValueError as exc:
-                return event_list, event_id, gr.update(), f"**Could not delete:** {exc}"
-            try:
-                board_store.save_events(updated)
-            except BoardStorageError as exc:
+                expected = get_event(event_list, event_id)
+                updated, _ = board_store.mutate(
+                    lambda current: (board_delete(current, event_id), None), expected
+                )
+            except (ValueError, BoardStorageError) as exc:
                 return event_list, event_id, gr.update(), f"**Could not delete:** {exc}"
             return (
                 updated, None, gr.update(visible=False),
@@ -178,14 +179,21 @@ def create_app() -> gr.Blocks:
 
         def mark_complete(event_list, event_id, minutes):
             try:
-                updated = board_mark_done(event_list, event_id, minutes)
-            except ValueError as exc:
+                expected = get_event(event_list, event_id)
+                updated, _ = board_store.mutate(
+                    lambda current: (board_mark_done(current, event_id, minutes), None),
+                    expected,
+                )
+            except (ValueError, BoardStorageError) as exc:
                 return event_list, gr.update(), f"**Could not complete:** {exc}"
+            return updated, completion_text(get_event(updated, event_id)), "Completion saved to the local board."
+
+        def refresh_schedule(event_list):
             try:
-                board_store.save_events(updated)
+                updated = board_store.load_events()
             except BoardStorageError as exc:
-                return event_list, gr.update(), f"**Could not complete:** {exc}"
-            return updated, f"Completed in {int(minutes)} minutes.", "Completion saved to the local board."
+                return event_list, gr.update(), gr.update(), f"**Could not refresh:** {exc}"
+            return updated, None, gr.update(visible=False), "Schedule refreshed."
 
         def load_canvas_todo(base_url, access_token):
             try:
@@ -248,6 +256,9 @@ def create_app() -> gr.Blocks:
         previous.click(lambda day, mode: move_date(day, mode, -1), [selected_date, view], selected_date)
         next_button.click(lambda day, mode: move_date(day, mode, 1), [selected_date, view], selected_date)
         today_button.click(date.today, outputs=selected_date)
+        refresh_button.click(
+            refresh_schedule, [events], [events, selected_event, details, status]
+        )
         add_button.click(new_event, outputs=detail_outputs)
         close.click(lambda: (None, gr.update(visible=False), ""), outputs=[selected_event, details, status])
         save.click(
