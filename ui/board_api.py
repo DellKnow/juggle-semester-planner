@@ -1,7 +1,8 @@
 """Stateless board actions for the UI and future AI tool calls.
 
-Each mutation returns a new event list. The caller (currently Gradio State) owns
-storage, so an AI tool can use the same operations without importing UI widgets.
+Each mutation returns a new event list. The caller owns persistence; the UI
+saves successful changes through ui/board_storage.py. AI tools can reuse these
+operations without importing UI widgets.
 """
 
 from datetime import datetime

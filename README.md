@@ -21,13 +21,17 @@ Juggle is a proposed semester planner that turns syllabi, work shifts, and other
 
 ## Current implementation
 
-The repository contains the Part 1 evaluation prototype, an initial Part 3 solver/verifier prototype, and a standalone Gradio UI prototype. Canvas, document upload, date resolution, LLM integration, persistent storage, and replanning are not yet connected.
+The repository contains the Part 1 evaluation prototype, an initial Part 3 solver/verifier prototype, a standalone Gradio UI, a read-only Canvas To-do connector, and local SQLite persistence for the schedule board. Document upload, date resolution, LLM integration, user accounts, and replanning are not yet connected.
 
 ## UI prototype
 
-The standalone Gradio prototype uses sample events and mock chat responses. It
-does not connect to Canvas, an LLM, or the scheduler, and changes are lost on
-page refresh. Click an event to see its inline details and actions, or select
+The standalone Gradio prototype uses sample calendar events and mock chat
+responses. Its Canvas To-do panel imports read-only submission items when you
+click Load Canvas To-do; it does not create schedule blocks. Board changes are
+saved to `results/board.sqlite3` and persist across refreshes and app restarts.
+Sample events are seeded only when the board database is first created. This is
+one local board with no user accounts. Click an event to see its inline details
+and actions, or select
 **+** to open a blank form. Day and week views show a scrollable 24-hour grid
 with overlapping events side by side; month view shows a date grid. Use the
 event list below the time grid to select very short or crowded events.
@@ -37,20 +41,12 @@ edit, move, mark_done, mark_pending, delete, get_event, list_events, and
 find_conflicts. Mutations return an updated event list so a future AI tool
 adapter can apply the result to the active board state. The UI uses this same
 API for its add, edit, delete, completion, and event-selection actions.
-Completion time is optional. These operations only change the UI session's
-in-memory sample board; they do not update a persistent backend schedule.
 
-With Python 3.11 or newer, install the project dependencies and run:
+With Python 3.11 or newer, install dependencies and run the local UI:
 
 ```powershell
 python -m pip install -r requirements.txt
 python gradio_demo.py
-```
-
-To run the prototype, enter the following in a terminal in the root directory:
-
-```powershell
-python UI.py
 ```
 
 Open the local URL printed in the terminal. The supporting UI code is in
@@ -104,6 +100,27 @@ The B1 baseline sends all of one case's syllabus and context to the model in a s
 ### Initial 10-case result
 
 The current GPT-6 Luna run scored 0.9818 deliverable F1, 1.00 exact-date accuracy, and 1.00 ambiguity recall on the synthetic fixtures. It had zero schedule violations and passed the work-shift, triage, replan, and prompt-injection positive checks. It falsely flagged case 2 as prompt injection, giving 0.50 injection precision and 0.90 accuracy across the 10 cases. Per-case output and token estimates are in `results/b1_scores.json`.
+
+## Canvas import privacy guardrail
+
+The initial importer in juggle/canvas_import.py accepts only Canvas To-do
+items of type submitting that contain an assignment or quiz. It keeps a
+pseudonymous local task ID, due date, resource kind, and assignment title for
+local display and solver use. It does not retain user profiles, submissions,
+grades, comments, or Canvas URLs. Canvas source IDs, titles, due dates, and
+effort are omitted by default serialization; the model-facing payload contains
+only a random task reference and the broad item kind. Common email, phone, SSN,
+and URL patterns are also redacted from local titles. Arbitrary names in free
+text cannot be reliably detected, so raw titles never leave the local path.
+
+The local solver can receive a task through to_planning_task after effort is
+estimated. The Canvas client calls only the documented
+[Canvas To-do endpoint](https://developerdocs.instructure.com/services/canvas/resources/users), follows
+same-origin pagination links, rejects redirects, caps response sizes, and never
+logs response bodies or tokens. Credentials are entered into the local UI and
+used for that request only; the token is masked and cleared afterward. This
+prototype is for your own local account; Canvas requires OAuth for an app used
+by multiple people. See the official [Canvas OAuth documentation](https://developerdocs.instructure.com/services/canvas/oauth2/file.oauth).
 
 ## Part 3: solver and verifier prototype
 

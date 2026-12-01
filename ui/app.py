@@ -14,6 +14,8 @@ from .board_api import (
 )
 from .calendar_data import move_date, sample_events
 from .calendar_view import date_range_label, render_calendar
+from .board_storage import BoardStorageError, BoardStore
+from juggle.canvas_client import CanvasClient, CanvasClientError
 
 
 UI_DIR = Path(__file__).parent
@@ -21,14 +23,19 @@ UI_DIR = Path(__file__).parent
 
 def create_app() -> gr.Blocks:
     today = date.today()
+    board_store = BoardStore()
     with gr.Blocks(title="Juggle UI prototype") as app:
-        events = gr.State(sample_events(today))
+        events = gr.State(
+            value=lambda: board_store.load_or_initialize(
+                sample_events(date.today())
+            )
+        )
         selected_date = gr.State(today)
         selected_event = gr.State(None)
 
         gr.Markdown(
             "# Juggle\n"
-            "**Prototype:** sample events and mock chat only. Changes reset on refresh."
+            "**Prototype:** local saved schedule, read-only Canvas To-do import, and mock chat."
         )
         with gr.Row():
             with gr.Column(scale=3, min_width=360):
@@ -55,6 +62,31 @@ def create_app() -> gr.Blocks:
                     js_on_load=(UI_DIR / "calendar.js").read_text(encoding="utf-8"),
                 )
 
+                with gr.Accordion("Canvas To-do", open=False):
+                    gr.Markdown(
+                        "Read-only import for your own local Canvas account. Enter your "
+                        "site URL and access token; use the exact HTTPS host from your "
+                        "school Canvas page. The token is cleared after the request "
+                        "and is not written to disk or schedule data."
+                    )
+                    canvas_url = gr.Textbox(
+                        label="Canvas site URL",
+                        placeholder="https://canvas.yourschool.edu",
+                    )
+                    canvas_token = gr.Textbox(
+                        label="Canvas access token",
+                        placeholder="Paste your own token",
+                        type="password",
+                    )
+                    load_canvas_button = gr.Button("Load Canvas To-do")
+                    canvas_status = gr.Markdown()
+                    canvas_table = gr.Dataframe(
+                        headers=["Course ID", "Type", "Assignment", "Due"],
+                        datatype=["str", "str", "str", "str"],
+                        value=[],
+                        interactive=False,
+                        label="Needed assignments",
+                    )
             with gr.Column(scale=2, min_width=300):
                 gr.Markdown("## Chat")
                 gr.Markdown("Mock responses only; this is not connected to an LLM.")
@@ -122,17 +154,28 @@ def create_app() -> gr.Blocks:
                     event_list, event_id, *(gr.update() for _ in detail_outputs[1:-1]),
                     f"**Could not save:** {exc}",
                 )
+            try:
+                board_store.save_events(updated)
+            except BoardStorageError as exc:
+                return (
+                    event_list, event_id, *(gr.update() for _ in detail_outputs[1:-1]),
+                    f"**Could not save:** {exc}",
+                )
             saved = next(event for event in updated if event["id"] == saved_id)
-            return (updated, *show_event(saved)[:-1], "Event saved in this session.")
+            return (updated, *show_event(saved)[:-1], "Event saved to the local board.")
 
         def delete_event(event_list, event_id):
             try:
                 updated = board_delete(event_list, event_id)
             except ValueError as exc:
                 return event_list, event_id, gr.update(), f"**Could not delete:** {exc}"
+            try:
+                board_store.save_events(updated)
+            except BoardStorageError as exc:
+                return event_list, event_id, gr.update(), f"**Could not delete:** {exc}"
             return (
                 updated, None, gr.update(visible=False),
-                "Event deleted from this session.",
+                "Event removed from the local board.",
             )
 
         def mark_complete(event_list, event_id, minutes):
@@ -140,11 +183,47 @@ def create_app() -> gr.Blocks:
                 updated = board_mark_done(event_list, event_id, minutes)
             except ValueError as exc:
                 return event_list, gr.update(), f"**Could not complete:** {exc}"
-            completed = (
-                "Completed." if minutes is None
-                else f"Completed in {int(minutes)} minutes."
+            try:
+                board_store.save_events(updated)
+            except BoardStorageError as exc:
+                return event_list, gr.update(), f"**Could not complete:** {exc}"
+            return updated, f"Completed in {int(minutes)} minutes.", "Completion saved to the local board."
+
+        def load_canvas_todo(base_url, access_token):
+            try:
+                tasks = CanvasClient(base_url, access_token).fetch_todo()
+            except CanvasClientError as exc:
+                return [], f"**Canvas import failed:** {exc}", gr.update(value="")
+            except Exception:
+                return (
+                    [],
+                    "**Canvas import failed:** unexpected error; check the URL and try again.",
+                    gr.update(value=""),
+                )
+
+            rows = [
+                [
+                    task.source_course_id,
+                    task.kind.title(),
+                    task.title,
+                    (
+                        task.due_at.strftime("%Y-%m-%d %H:%M %z")
+                        if task.due_at else "No due date"
+                    ),
+                ]
+                for task in tasks
+            ]
+            if not rows:
+                return (
+                    [],
+                    "No Canvas To-do assignments currently need submission.",
+                    gr.update(value=""),
+                )
+            return (
+                rows,
+                f"Loaded {len(rows)} submission items from Canvas.",
+                gr.update(value=""),
             )
-            return updated, completed, "Completion recorded for this session."
 
         def send_message(text, history):
             if not text or not text.strip():
@@ -179,6 +258,11 @@ def create_app() -> gr.Blocks:
         )
         delete.click(delete_event, [events, selected_event], [events, selected_event, details, status])
         complete.click(mark_complete, [events, selected_event, actual_minutes], [events, completion, status])
+        load_canvas_button.click(
+            load_canvas_todo,
+            inputs=[canvas_url, canvas_token],
+            outputs=[canvas_table, canvas_status, canvas_token],
+        )
         send.click(send_message, [message, chatbot], [chatbot, message, status])
         message.submit(send_message, [message, chatbot], [chatbot, message, status])
         calendar.click(select_calendar_event, inputs=events, outputs=detail_outputs)
