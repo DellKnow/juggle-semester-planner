@@ -11,7 +11,7 @@ import re
 from collections.abc import Mapping
 from datetime import datetime
 from typing import Any, Literal
-from uuid import uuid4
+from uuid import NAMESPACE_URL, uuid4, uuid5
 
 from pydantic import BaseModel, ConfigDict, Field, PositiveInt, model_serializer
 
@@ -51,6 +51,7 @@ class CanvasTodoTask(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     task_id: str = Field(default_factory=lambda: str(uuid4()))
+    planning_task_id: str = Field(exclude=True)
     source_course_id: str = Field(exclude=True)
     source_assignment_id: str = Field(exclude=True)
     title: str = Field(exclude=True)
@@ -72,10 +73,11 @@ class CanvasTodoTask(BaseModel):
             raise ValueError("This Canvas item has no due date and needs clarification.")
 
         return PlanningTask(
-            task_id=self.task_id,
+            task_id=self.planning_task_id,
             title=self.title,
             effort_minutes=effort_minutes,
             due_at=self.due_at,
+            calibration_key=f"canvas:{self.kind}:{self.source_course_id}",
         )
 
 
@@ -159,6 +161,12 @@ def normalize_canvas_todo(items: Any) -> list[CanvasTodoTask]:
 
         tasks.append(
             CanvasTodoTask(
+                planning_task_id=str(
+                    uuid5(
+                        NAMESPACE_URL,
+                        f"juggle-canvas:{kind}:{course_id}:{assignment_id}",
+                    )
+                ),
                 source_course_id=course_id,
                 source_assignment_id=assignment_id,
                 title=title,

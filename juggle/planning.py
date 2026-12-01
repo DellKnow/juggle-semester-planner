@@ -8,11 +8,12 @@ from pydantic import BaseModel, Field, PositiveInt, model_validator
 
 
 class PlanningTask(BaseModel):
-    task_id: str
-    title: str
+    task_id: str = Field(min_length=1, max_length=128)
+    title: str = Field(min_length=1, max_length=500)
     effort_minutes: PositiveInt
     due_at: datetime
     grade_weight: float | None = Field(default=None, ge=0, le=100)
+    calibration_key: str | None = Field(default=None, min_length=1, max_length=160)
     effort_history_minutes: list[PositiveInt] = Field(default_factory=list)
 
     @property
