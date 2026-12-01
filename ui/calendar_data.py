@@ -108,6 +108,8 @@ def save_event(
     saved_id = event_id or str(uuid4())
     event = {
         "id": saved_id,
+        "task_id": existing.get("task_id") if existing and event_type == "Study" else None,
+        "calibration_key": existing.get("calibration_key") if existing and event_type == "Study" else None,
         "title": title,
         "start": start.isoformat(timespec="minutes"),
         "end": end.isoformat(timespec="minutes"),

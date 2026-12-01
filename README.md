@@ -21,7 +21,7 @@ Juggle is a proposed semester planner that turns syllabi, work shifts, and other
 
 ## Current implementation
 
-The repository contains the Part 1 evaluation prototype, an initial Part 3 solver/verifier prototype, a standalone Gradio UI, a read-only Canvas To-do connector, and local SQLite persistence for the schedule board. Document upload, date resolution, LLM integration, user accounts, and replanning are not yet connected.
+The repository contains the Part 1 evaluation prototype, a Part 3 solver/verifier, a Stage 4 backend replanner, a standalone Gradio UI, a read-only Canvas To-do connector, and local SQLite persistence for the schedule board. Document upload, date resolution, LLM integration in the product, user accounts, and a UI for choosing triage options are not yet connected.
 
 ## UI prototype
 
@@ -36,14 +36,11 @@ and actions, or select
 with overlapping events side by side; month view shows a date grid. Use the
 event list below the time grid to select very short or crowded events.
 
-Board operations live separately in ui/board_api.py. The API provides add,
-edit, move, mark_done, mark_pending, delete, get_event, list_events, and
-find_conflicts. Mutations return an updated event list so a future AI tool
-adapter can apply the result to the active board state. The UI uses this same
-API for its add, edit, delete, and completion actions, then atomically saves the
-updated event list through `ui/board_storage.py`. The ignored SQLite file is
-`results/board.sqlite3`; it stores event titles, dates, types, completion state,
-and actual effort.
+Board operations live separately in `ui/board_api.py`. Its add, edit, move,
+completion, delete, list, and conflict methods return updated event lists. The
+UI persists successful changes through `ui/board_storage.py`. The ignored
+database at `results/board.sqlite3` stores event titles, dates, types, task
+links, completion state, and actual effort.
 
 With Python 3.11 or newer, install dependencies and run the local UI:
 
@@ -130,6 +127,33 @@ used for that request only; the token is masked and cleared afterward. This
 prototype is for your own local account; Canvas requires OAuth for an app used
 by multiple people. See the official [Canvas OAuth documentation](https://developerdocs.instructure.com/services/canvas/oauth2/file.oauth).
 
+## Stage 4: backend replanning and guardrails
+
+`ui/replanning.py` exposes `replan_board(store, request)`. The caller supplies a
+validated `ScheduleRequest` with tasks, availability, commitments, and profile.
+The backend adds protected board events as fixed commitments, uses the current
+pending blocks as continuity hints, applies saved effort history, and generates
+a new schedule. It independently verifies the result before atomically updating
+the board. Valid blocks stay at their current times where possible, after keeping
+the number of study sessions minimal.
+
+If the full workload does not fit, `replan_board` returns up to three ranked,
+verified `TriageOption`s and leaves the saved board unchanged. A backend caller
+must pass its chosen option to `apply_triage_option`; that function checks task
+IDs, deferred workload cost, and the independent verifier before saving. No UI
+selector has been added yet.
+
+Canvas tasks receive a stable local planning ID and a calibration group based on
+course and item kind. When every linked study block is completed, SQLite records
+the summed actual minutes once; later replans use those observations through the
+existing P80 effort estimator. Calibration keys and task details remain local.
+
+The Stage 4 planner makes no LLM calls. Task titles are treated as data, SQL
+values use parameters, rendered titles are HTML-escaped, and no plan is saved
+before independent verification. The separate Part 1 B1 runner is an evaluation
+prototype that sends syllabus text to a model; its injection flag is a model
+output, not a hard security filter, and it is not used by the replanner.
+
 ## Part 3: solver and verifier prototype
 
 The solver in `juggle/solver.py` uses OR-Tools CP-SAT on a configurable time grid. It places tasks in one or more sessions and treats deadlines, availability, fixed commitments, work hours, sleep, session lengths, and daily study capacity as hard constraints. Every generated plan is checked by the independent verifier before it is returned. If the full workload does not fit, `solve_with_triage` searches for up to three feasible alternatives ordered by deferred grade weight. Search is bounded; with larger task sets, options are ranked among the candidate subsets checked.
@@ -145,4 +169,4 @@ python -m pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-This is not yet a full Part 3 evaluation: the 40-case bundle, 1,000 effort-scenario on-time simulation, and measured zero-violation results have not been produced. Integration from validated syllabus deliverables and student availability is pending. The current tests are small unit fixtures and have not been run in this environment.
+This is not yet a full Part 3 evaluation: the 40-case bundle, 1,000 effort-scenario on-time simulation, and measured zero-violation results have not been produced. Automatic construction of requests from validated syllabus deliverables and student availability is pending. The Stage 4 unit suite currently passes 36 tests and 10 subtests.

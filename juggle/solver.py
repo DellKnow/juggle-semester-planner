@@ -60,9 +60,15 @@ def _overlaps_sleep(
 
 
 def solve_schedule(
-    request: ScheduleRequest, max_time_seconds: float = 5.0
+    request: ScheduleRequest,
+    max_time_seconds: float = 5.0,
+    previous_plan: SchedulePlan | None = None,
 ) -> SchedulePlan:
-    """Schedule all effort in one or more contiguous, non-overlapping blocks."""
+    """Schedule all work, preserving the prior plan when equally good.
+
+    Solve the existing primary objective first. If its optimum is proven, a
+    second solve minimizes movement among plans with that same primary score.
+    """
     if max_time_seconds <= 0:
         raise ValueError("max_time_seconds must be positive")
     model = cp_model.CpModel()
@@ -172,26 +178,51 @@ def solve_schedule(
     for terms in daily_work_terms.values():
         model.Add(sum(terms) <= daily_limit_slots)
 
-    # Lexicographically prefer fewer sessions, then profile fit, then earlier blocks.
-    objective_terms = []
+    # Keep the stable one-pass objective for first-time plans. During replans,
+    # optimize lexicographically: number of sessions, movement, then profile fit.
+    session_terms = []
+    profile_terms = []
     preferred_minute = profile.preferred_start_hour * 60
     max_blocks = sum(
         ceil(task.planning_effort_minutes / slot) for task in request.tasks
     )
     max_lower_cost_per_block = 1439 * 10 + max(0, horizon_end_slot)
     session_weight = max_blocks * max_lower_cost_per_block + 1
-    for candidates in candidates_by_task.values():
+
+    previous_slots: dict[str, list[tuple[int, int]]] = {}
+    if previous_plan is not None:
+        for old_block in previous_plan.blocks:
+            if old_block.task_id in tasks_by_id:
+                old_start = round(_slot_offset(old_block.start, origin, slot))
+                old_duration = round(
+                    (old_block.end - old_block.start).total_seconds()
+                    / (slot * 60)
+                )
+                previous_slots.setdefault(old_block.task_id, []).append(
+                    (old_start, old_duration)
+                )
+
+    for task_id, candidates in candidates_by_task.items():
         for candidate in candidates:
             start = origin + timedelta(minutes=candidate.start_slot * slot)
             start_minute = start.hour * 60 + start.minute
             preference_penalty = abs(start_minute - preferred_minute)
-            cost = session_weight + preference_penalty * 10 + candidate.start_slot
-            objective_terms.append(cost * candidate.literal)
-    model.Minimize(sum(objective_terms))
+            session_terms.append(candidate.literal)
+            profile_terms.append(
+                (preference_penalty * 10 + candidate.start_slot) * candidate.literal
+            )
 
+    session_count = sum(session_terms)
+    profile_objective = sum(profile_terms)
+    primary_objective = session_weight * session_count + profile_objective
     solver = cp_model.CpSolver()
     solver.parameters.max_time_in_seconds = max_time_seconds
     solver.parameters.num_search_workers = 1
+
+    if previous_slots:
+        model.Minimize(session_count)
+    else:
+        model.Minimize(primary_objective)
     status = solver.Solve(model)
     if status == cp_model.UNKNOWN:
         raise ScheduleSearchTimeoutError(
@@ -202,6 +233,50 @@ def solve_schedule(
             "Tasks cannot all be placed without violating profile limits, "
             "availability, deadlines, commitments, or sleep"
         )
+
+    if previous_slots:
+        model.Add(session_count == solver.Value(session_count))
+        movement_terms = []
+        for task_id, candidates in candidates_by_task.items():
+            old_slots = previous_slots.get(task_id, [])
+            if not old_slots:
+                continue
+            for candidate in candidates:
+                movement = min(
+                    abs(candidate.start_slot - old_start)
+                    + abs(candidate.duration_slots - old_duration)
+                    for old_start, old_duration in old_slots
+                )
+                movement_terms.append(movement * candidate.literal)
+
+        if movement_terms:
+            movement_objective = sum(movement_terms)
+            model.Minimize(movement_objective)
+            movement_solver = cp_model.CpSolver()
+            movement_solver.parameters.max_time_in_seconds = max_time_seconds
+            movement_solver.parameters.num_search_workers = 1
+            movement_status = movement_solver.Solve(model)
+            if movement_status in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+                solver = movement_solver
+                if movement_status == cp_model.OPTIMAL:
+                    model.Add(
+                        movement_objective == solver.Value(movement_objective)
+                    )
+                    model.Minimize(profile_objective)
+                    profile_solver = cp_model.CpSolver()
+                    profile_solver.parameters.max_time_in_seconds = max_time_seconds
+                    profile_solver.parameters.num_search_workers = 1
+                    profile_status = profile_solver.Solve(model)
+                    if profile_status in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+                        solver = profile_solver
+        else:
+            model.Minimize(profile_objective)
+            profile_solver = cp_model.CpSolver()
+            profile_solver.parameters.max_time_in_seconds = max_time_seconds
+            profile_solver.parameters.num_search_workers = 1
+            profile_status = profile_solver.Solve(model)
+            if profile_status in (cp_model.OPTIMAL, cp_model.FEASIBLE):
+                solver = profile_solver
 
     blocks = []
     for task_id, candidates in candidates_by_task.items():
@@ -238,6 +313,7 @@ def solve_with_triage(
     max_subset_checks: int = 512,
     ungraded_penalty: float = 100.0,
     max_time_seconds: float = 1.0,
+    previous_plan: SchedulePlan | None = None,
 ) -> ScheduleOutcome:
     """Return a full plan or up to three feasible plans ranked by grade cost.
 
@@ -252,7 +328,9 @@ def solve_with_triage(
         raise ValueError("max_time_seconds must be positive")
 
     try:
-        full_plan = solve_schedule(request, max_time_seconds=max_time_seconds)
+        full_plan = solve_schedule(
+            request, max_time_seconds=max_time_seconds, previous_plan=previous_plan
+        )
     except InfeasibleScheduleError:
         full_plan = None
     else:
@@ -305,7 +383,11 @@ def solve_with_triage(
             continue
         reduced_request = request.model_copy(update={"tasks": selected})
         try:
-            plan = solve_schedule(reduced_request, max_time_seconds=max_time_seconds)
+            plan = solve_schedule(
+                reduced_request,
+                max_time_seconds=max_time_seconds,
+                previous_plan=previous_plan,
+            )
         except InfeasibleScheduleError:
             continue
         options.append(
