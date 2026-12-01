@@ -1,4 +1,4 @@
-# Juggle
+﻿# Juggle
 
 Juggle is a proposed semester planner that turns syllabi, work shifts, and other commitments into a schedule students can follow. It targets students taking several courses while working or commuting. The project combines language-model extraction with a date resolver, a constraint solver, and an independent verifier.
 
@@ -37,6 +37,12 @@ With Python 3.11 or newer, install the project dependencies and run:
 ```powershell
 python -m pip install -r requirements.txt
 python gradio_demo.py
+```
+
+To run the prototype, enter the following in a terminal in the root directory:
+
+```powershell
+python UI.py
 ```
 
 Open the local URL printed in the terminal. The supporting UI code is in
