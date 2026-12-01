@@ -5,12 +5,14 @@ from pathlib import Path
 
 import gradio as gr
 
-from .calendar_data import (
-    complete_event,
-    move_date,
-    sample_events,
-    save_event,
+from .board_api import (
+    add as board_add,
+    delete as board_delete,
+    edit as board_edit,
+    get_event,
+    mark_done as board_mark_done,
 )
+from .calendar_data import move_date, sample_events
 from .calendar_view import date_range_label, render_calendar
 
 
@@ -105,9 +107,14 @@ def create_app() -> gr.Blocks:
 
         def save_details(event_list, event_id, name, start_text, end_text, kind):
             try:
-                updated, saved_id = save_event(
-                    event_list, event_id, name, start_text, end_text, kind
-                )
+                if event_id is None:
+                    updated, saved_id = board_add(
+                        event_list, name, start_text, end_text, kind
+                    )
+                else:
+                    updated, saved_id = board_edit(
+                        event_list, event_id, name, start_text, end_text, kind
+                    )
             except ValueError as exc:
                 return (
                     event_list, event_id, *(gr.update() for _ in detail_outputs[1:-1]),
@@ -117,16 +124,18 @@ def create_app() -> gr.Blocks:
             return (updated, *show_event(saved)[:-1], "Event saved in this session.")
 
         def delete_event(event_list, event_id):
-            if not any(event["id"] == event_id for event in event_list):
-                return event_list, event_id, gr.update(), "**Could not delete:** Event not found."
+            try:
+                updated = board_delete(event_list, event_id)
+            except ValueError as exc:
+                return event_list, event_id, gr.update(), f"**Could not delete:** {exc}"
             return (
-                [event for event in event_list if event["id"] != event_id],
-                None, gr.update(visible=False), "Event deleted from this session.",
+                updated, None, gr.update(visible=False),
+                "Event deleted from this session.",
             )
 
         def mark_complete(event_list, event_id, minutes):
             try:
-                updated = complete_event(event_list, event_id, minutes)
+                updated = board_mark_done(event_list, event_id, minutes)
             except ValueError as exc:
                 return event_list, gr.update(), f"**Could not complete:** {exc}"
             return updated, f"Completed in {int(minutes)} minutes.", "Completion recorded for this session."
@@ -145,9 +154,12 @@ def create_app() -> gr.Blocks:
 
         def select_calendar_event(event_list, evt: gr.EventData):
             event_id = getattr(evt, "event_id", None)
-            event = next((item for item in event_list if item["id"] == event_id), None)
-            if event is None:
-                raise gr.Error("That event no longer exists. Please select another event.")
+            try:
+                event = get_event(event_list, event_id)
+            except ValueError as exc:
+                raise gr.Error(
+                    "That event no longer exists. Please select another event."
+                ) from exc
             return show_event(event)
 
         previous.click(lambda day, mode: move_date(day, mode, -1), [selected_date, view], selected_date)
