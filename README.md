@@ -21,7 +21,7 @@ Juggle is a proposed semester planner that turns syllabi, work shifts, and other
 
 ## Current implementation
 
-The repository contains the Part 1 evaluation prototype and an initial Part 3 solver/verifier prototype. Document upload, date resolution, replanning, persistent effort logging/calibration, and the Gradio interface are not yet integrated.
+The repository contains the Part 1 evaluation prototype, an initial Part 3 solver/verifier prototype, and a standalone Gradio UI prototype. Canvas, document upload, date resolution, LLM integration, persistent storage, and replanning are not yet connected.
 
 ## UI prototype
 
@@ -31,6 +31,12 @@ page refresh. Click an event to see its inline details and actions, or select
 **+** to open a blank form. Day and week views show a scrollable 24-hour grid
 with overlapping events side by side; month view shows a date grid. Use the
 event list below the time grid to select very short or crowded events.
+
+Board operations live separately in ui/board_api.py. The API provides add,
+edit, move, mark_done, mark_pending, delete, get_event, list_events, and
+find_conflicts. Mutations return an updated event list so a future AI tool
+adapter can apply the result to the active board state. The UI uses this same
+API for its add, edit, delete, completion, and event-selection actions.
 
 With Python 3.11 or newer, install the project dependencies and run:
 
