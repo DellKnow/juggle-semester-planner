@@ -37,6 +37,8 @@ edit, move, mark_done, mark_pending, delete, get_event, list_events, and
 find_conflicts. Mutations return an updated event list so a future AI tool
 adapter can apply the result to the active board state. The UI uses this same
 API for its add, edit, delete, completion, and event-selection actions.
+Completion time is optional. These operations only change the UI session's
+in-memory sample board; they do not update a persistent backend schedule.
 
 With Python 3.11 or newer, install the project dependencies and run:
 

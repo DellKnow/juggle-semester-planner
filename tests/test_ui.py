@@ -10,6 +10,7 @@ from ui.calendar_data import (
 )
 from ui.calendar_layout import positioned_events
 from ui.calendar_view import date_range_label, render_calendar
+from ui.board_api import mark_done, mark_pending
 
 
 class CalendarDataTests(unittest.TestCase):
@@ -47,7 +48,7 @@ class CalendarDataTests(unittest.TestCase):
         events, event_id = save_event(
             [], None, "Essay", "2026-12-01 09:00", "2026-12-01 10:00", "Study"
         )
-        for minutes in (None, 0, -1, 1.5):
+        for minutes in (0, -1, 1.5, float("nan"), float("inf")):
             with self.subTest(minutes=minutes), self.assertRaises(ValueError):
                 complete_event(events, event_id, minutes)
         completed = complete_event(events, event_id, 45)
@@ -68,6 +69,24 @@ class CalendarDataTests(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             complete_event(events, event_id, 30)
+
+    def test_completion_without_duration_is_preserved_and_can_be_reopened(self):
+        events, event_id = save_event(
+            [], None, "Essay", "2026-12-01 09:00", "2026-12-01 10:00", "Study"
+        )
+        completed = mark_done(events, event_id)
+        self.assertTrue(completed[0]["completed"])
+        self.assertIsNone(completed[0]["actual_minutes"])
+        edited, _ = save_event(
+            completed, event_id, "Edited", "2026-12-01 09:00",
+            "2026-12-01 10:00", "Study",
+        )
+        self.assertTrue(edited[0]["completed"])
+        self.assertIsNone(edited[0]["actual_minutes"])
+        reopened = mark_pending(edited, event_id)
+        self.assertFalse(reopened[0]["completed"])
+        self.assertIsNone(reopened[0]["actual_minutes"])
+        self.assertFalse(events[0]["completed"])
 
 
 class CalendarRenderingTests(unittest.TestCase):

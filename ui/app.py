@@ -75,7 +75,7 @@ def create_app() -> gr.Blocks:
                 end = gr.Textbox(label="End (YYYY-MM-DD HH:MM)")
             completion = gr.Markdown()
             with gr.Row():
-                actual_minutes = gr.Number(label="Actual minutes", minimum=1, precision=0)
+                actual_minutes = gr.Number(label="Actual minutes (optional)", minimum=1, precision=0)
                 save = gr.Button("Save", variant="primary")
                 complete = gr.Button("Mark complete")
                 delete = gr.Button("Delete", variant="stop")
@@ -87,10 +87,12 @@ def create_app() -> gr.Blocks:
         ]
 
         def show_event(event):
-            completed = (
-                f"Completed in {event['actual_minutes']} minutes."
-                if event["completed"] else "Not completed."
-            )
+            if not event["completed"]:
+                completed = "Not completed."
+            elif event["actual_minutes"] is None:
+                completed = "Completed."
+            else:
+                completed = f"Completed in {event['actual_minutes']} minutes."
             return (
                 event["id"], gr.update(visible=True), event["title"],
                 event["start"].replace("T", " "), event["end"].replace("T", " "),
@@ -138,7 +140,11 @@ def create_app() -> gr.Blocks:
                 updated = board_mark_done(event_list, event_id, minutes)
             except ValueError as exc:
                 return event_list, gr.update(), f"**Could not complete:** {exc}"
-            return updated, f"Completed in {int(minutes)} minutes.", "Completion recorded for this session."
+            completed = (
+                "Completed." if minutes is None
+                else f"Completed in {int(minutes)} minutes."
+            )
+            return updated, completed, "Completion recorded for this session."
 
         def send_message(text, history):
             if not text or not text.strip():

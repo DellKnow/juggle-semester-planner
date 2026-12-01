@@ -50,9 +50,9 @@ def move(
 
 
 def mark_done(
-    events: BoardEvents, event_id: str, actual_minutes: int
+    events: BoardEvents, event_id: str, actual_minutes: float | None = None
 ) -> BoardEvents:
-    """Complete a study block and record actual effort in whole minutes."""
+    """Complete a study block, optionally recording actual effort in whole minutes."""
     return complete_event(events, event_id, actual_minutes)
 
 
