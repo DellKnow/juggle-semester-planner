@@ -21,7 +21,7 @@ Juggle is a proposed semester planner that turns syllabi, work shifts, and other
 
 ## Current implementation
 
-The backend now includes PDF text extraction, guarded structured syllabus extraction, deterministic date resolution, persisted planning inputs, Canvas To-do normalization, request assembly, solver/verifier/replanning, and a synthetic evaluation bundle. The Gradio prototype remains a separate UI layer; no product chat or UI flow is connected to the syllabus extraction service yet. There is still no authentication or multi-user deployment.
+The backend now includes PDF text extraction, guarded structured syllabus extraction, deterministic date resolution, persisted planning inputs, Canvas To-do normalization, request assembly, solver/verifier/replanning, a moderated calendar chat action service, and a synthetic evaluation bundle. The Gradio prototype remains a separate UI layer and is not connected to the new chat or syllabus extraction services. There is still no authentication or multi-user deployment.
 
 ## UI prototype
 
@@ -224,6 +224,25 @@ combines saved inputs with optional Canvas tasks into a validated
 which verifies before saving and leaves the board unchanged when triage is
 needed.
 
+### Safe calendar chat backend
+
+`juggle/chat_service.py` exposes `SafeCalendarChat.handle_message(...)` and
+`confirm(...)`. It uses OpenAI moderation before intent extraction, rejects
+known prompt-injection patterns and messages containing common direct
+identifiers or secrets, and accepts only calendar actions: add, edit, move,
+mark done, reopen, delete, list, or find conflicts. The action schema is strict;
+the model receives no calendar contents or tools, and chat transcripts are not
+stored. Unsupported requests and moderation failures are rejected. Mutations
+return a short-lived confirmation token and preview; the board changes only
+after explicit confirmation, with current event state and time conflicts
+checked again at confirmation time. The service rejects rather than scheduling
+an overlapping event.
+
+This filter cannot recognize every form of personal information or all harmful
+content, and moderation can make mistakes. The backend also has no accounts yet,
+so a future networked UI must bind confirmation tokens and board access to an
+authenticated user session.
+
 ## Solver evaluation bundle
 
 `data/planner_evaluation_cases.json` contains 40 reproducible synthetic
@@ -259,4 +278,4 @@ python -m pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-The current suite covers date resolution, source-backed syllabus extraction and guardrails, local input persistence, request assembly, Canvas normalization, solver/verifier behavior, and replanning. Run it with `python -m pytest`; the current result is 47 tests and 10 subtests passing.
+The current suite covers date resolution, source-backed syllabus extraction, moderation and chat-action guardrails, local input persistence, request assembly, Canvas normalization, solver/verifier behavior, and replanning. Run it with `python -m pytest`; the current result is 65 tests and 11 subtests passing.

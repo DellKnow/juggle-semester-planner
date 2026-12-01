@@ -1,5 +1,6 @@
 ﻿# Local environment variables and secrets
 .env
+.canvasKey
 .env.*
 OPENAI_API_KEY
 
