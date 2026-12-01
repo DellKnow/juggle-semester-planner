@@ -1,17 +1,20 @@
 """Gradio layout and interactions for the standalone UI prototype."""
 
-from datetime import date, datetime
+from datetime import date
+from pathlib import Path
 
 import gradio as gr
 
 from .calendar_data import (
-    calendar_weeks,
     complete_event,
-    events_on_day,
     move_date,
     sample_events,
     save_event,
 )
+from .calendar_view import date_range_label, render_calendar
+
+
+UI_DIR = Path(__file__).parent
 
 
 def create_app() -> gr.Blocks:
@@ -29,17 +32,26 @@ def create_app() -> gr.Blocks:
             with gr.Column(scale=3, min_width=360):
                 gr.Markdown("## Schedule")
                 with gr.Row():
-                    view = gr.Radio(
+                    view = gr.Dropdown(
                         ["Day", "Week", "Month"], value="Week",
-                        label="View", container=False,
+                        label="View", container=False, filterable=False,
+                        allow_custom_value=False, scale=0, min_width=140,
                     )
-                with gr.Row():
-                    previous = gr.Button("Previous")
-                    today_button = gr.Button("Today")
-                    next_button = gr.Button("Next")
-                    add_button = gr.Button("Add event", variant="primary")
-                with gr.Column():
-                    calendar_area = gr.Column()
+                with gr.Row(equal_height=True):
+                    today_button = gr.Button("Today", size="sm", scale=0, min_width=60)
+                    previous = gr.Button("<", size="sm", scale=0, min_width=40, elem_id="calendar-previous")
+                    gr.Markdown(
+                        value=date_range_label, inputs=[selected_date, view],
+                        scale=3, min_width=180,
+                    )
+                    next_button = gr.Button(">", size="sm", scale=0, min_width=40, elem_id="calendar-next")
+                    add_button = gr.Button("+", size="sm", scale=0, min_width=40, elem_id="calendar-add", variant="primary")
+                calendar = gr.HTML(
+                    value=render_calendar,
+                    inputs=[events, selected_date, view],
+                    css_template=(UI_DIR / "calendar.css").read_text(encoding="utf-8"),
+                    js_on_load=(UI_DIR / "calendar.js").read_text(encoding="utf-8"),
+                )
 
             with gr.Column(scale=2, min_width=300):
                 gr.Markdown("## Chat")
@@ -131,6 +143,13 @@ def create_app() -> gr.Blocks:
                 "",
             )
 
+        def select_calendar_event(event_list, evt: gr.EventData):
+            event_id = getattr(evt, "event_id", None)
+            event = next((item for item in event_list if item["id"] == event_id), None)
+            if event is None:
+                raise gr.Error("That event no longer exists. Please select another event.")
+            return show_event(event)
+
         previous.click(lambda day, mode: move_date(day, mode, -1), [selected_date, view], selected_date)
         next_button.click(lambda day, mode: move_date(day, mode, 1), [selected_date, view], selected_date)
         today_button.click(date.today, outputs=selected_date)
@@ -144,41 +163,6 @@ def create_app() -> gr.Blocks:
         complete.click(mark_complete, [events, selected_event, actual_minutes], [events, completion, status])
         send.click(send_message, [message, chatbot], [chatbot, message, status])
         message.submit(send_message, [message, chatbot], [chatbot, message, status])
-
-        with calendar_area:
-            @gr.render(inputs=[events, selected_date, view])
-            def render_calendar(event_list, day, mode):
-                weeks = calendar_weeks(day, mode)
-                if mode == "Month":
-                    label = day.strftime("%B %Y")
-                elif mode == "Week":
-                    label = f"{weeks[0][0]:%b %d, %Y} - {weeks[0][-1]:%b %d, %Y}"
-                else:
-                    label = day.strftime("%A, %B %d, %Y")
-                gr.Markdown(f"### {label}")
-                for week in weeks:
-                    with gr.Row():
-                        for cell_day in week:
-                            with gr.Column(min_width=90, variant="panel"):
-                                day_label = cell_day.strftime("%a %b %d")
-                                if mode == "Month" and cell_day.month != day.month:
-                                    day_label += " (adjacent month)"
-                                gr.Markdown(f"**{day_label}**")
-                                for event in events_on_day(event_list, cell_day):
-                                    event_start = datetime.fromisoformat(event["start"])
-                                    event_end = datetime.fromisoformat(event["end"])
-                                    prefix = "Done: " if event["completed"] else ""
-                                    if event_start.date() != event_end.date():
-                                        event_time = f"{event_start:%b %d %H:%M} - {event_end:%b %d %H:%M}"
-                                    else:
-                                        event_time = f"{event_start:%H:%M}-{event_end:%H:%M}"
-                                    button = gr.Button(
-                                        f"{event_time} {prefix}{event['title']}",
-                                        size="sm",
-                                    )
-                                    button.click(
-                                        lambda item=event: show_event(item),
-                                        outputs=detail_outputs,
-                                    )
+        calendar.click(select_calendar_event, inputs=events, outputs=detail_outputs)
 
     return app

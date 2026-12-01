@@ -8,6 +8,8 @@ from ui.calendar_data import (
     move_date,
     save_event,
 )
+from ui.calendar_layout import positioned_events
+from ui.calendar_view import date_range_label, render_calendar
 
 
 class CalendarDataTests(unittest.TestCase):
@@ -66,6 +68,49 @@ class CalendarDataTests(unittest.TestCase):
         )
         with self.assertRaises(ValueError):
             complete_event(events, event_id, 30)
+
+
+class CalendarRenderingTests(unittest.TestCase):
+    def make_event(self, events, title, start, end):
+        return save_event(events, None, title, start, end, "Study")[0]
+
+    def test_positions_and_lanes_for_overlapping_and_adjacent_events(self):
+        events = []
+        for title, start, end in [
+            ("A", "2026-12-01 09:30", "2026-12-01 10:45"),
+            ("B", "2026-12-01 10:00", "2026-12-01 11:00"),
+            ("C", "2026-12-01 10:45", "2026-12-01 11:30"),
+            ("D", "2026-12-01 11:30", "2026-12-01 12:00"),
+        ]:
+            events = self.make_event(events, title, start, end)
+        result = {item.event["title"]: item for item in positioned_events(events, date(2026, 12, 1))}
+        self.assertEqual((result["A"].start_minute, result["A"].duration_minutes), (570, 75))
+        self.assertEqual((result["A"].lane, result["B"].lane, result["C"].lane), (0, 1, 0))
+        self.assertEqual([result[name].lane_count for name in "ABCD"], [2, 2, 2, 1])
+
+    def test_overnight_segment_is_clipped_and_midnight_end_is_exclusive(self):
+        events = self.make_event([], "Night", "2026-12-01 23:30", "2026-12-03 00:00")
+        first = positioned_events(events, date(2026, 12, 1))[0]
+        second = positioned_events(events, date(2026, 12, 2))[0]
+        self.assertEqual((first.start_minute, first.duration_minutes), (1410, 30))
+        self.assertEqual((second.start_minute, second.duration_minutes), (0, 1440))
+        self.assertEqual(positioned_events(events, date(2026, 12, 3)), [])
+
+    def test_renderer_escapes_titles_and_uses_actual_dimensions(self):
+        events = self.make_event(
+            [], '<img src=x onerror="alert(1)">', "2026-12-01 09:30", "2026-12-01 10:45"
+        )
+        html = render_calendar(events, date(2026, 12, 1), "Day")
+        self.assertIn("top:570px;height:75px;", html)
+        self.assertIn("&lt;img", html)
+        self.assertNotIn("<img", html)
+        self.assertIn('aria-label=', html)
+
+    def test_date_range_labels_cover_all_views(self):
+        day = date(2026, 12, 1)
+        self.assertEqual(date_range_label(day, "Day"), "Tuesday, December 01, 2026")
+        self.assertEqual(date_range_label(day, "Week"), "Nov 30, 2026 - Dec 06, 2026")
+        self.assertEqual(date_range_label(day, "Month"), "December 2026")
 
 
 if __name__ == "__main__":

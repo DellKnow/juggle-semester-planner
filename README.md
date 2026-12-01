@@ -28,8 +28,9 @@ The repository contains the Part 1 evaluation prototype and an initial Part 3 so
 The standalone Gradio prototype uses sample events and mock chat responses. It
 does not connect to Canvas, an LLM, or the scheduler, and changes are lost on
 page refresh. Click an event to see its inline details and actions, or select
-**Add event** to open a blank form. The day, week, and month views show events
-in date columns, ordered by start time; they are not yet a time-positioned grid.
+**+** to open a blank form. Day and week views show a scrollable 24-hour grid
+with overlapping events side by side; month view shows a date grid. Use the
+event list below the time grid to select very short or crowded events.
 
 With Python 3.11 or newer, install the project dependencies and run:
 
