@@ -1,7 +1,6 @@
 ﻿# Local environment variables and secrets
 .env
 .env.*
-!.env.example
 OPENAI_API_KEY
 
 # Local evaluation cache and usage database

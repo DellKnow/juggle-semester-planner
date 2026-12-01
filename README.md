@@ -21,13 +21,17 @@ Juggle is a proposed semester planner that turns syllabi, work shifts, and other
 
 ## Current implementation
 
-The repository contains the Part 1 evaluation prototype, an initial Part 3 solver/verifier prototype, and a standalone Gradio UI prototype. Canvas, document upload, date resolution, LLM integration, persistent storage, and replanning are not yet connected.
+The repository contains the Part 1 evaluation prototype, an initial Part 3 solver/verifier prototype, a standalone Gradio UI, a read-only Canvas To-do connector, and local SQLite persistence for the schedule board. Document upload, date resolution, LLM integration, user accounts, and replanning are not yet connected.
 
 ## UI prototype
 
-The standalone Gradio prototype uses sample events and mock chat responses. It
-does not connect to Canvas, an LLM, or the scheduler, and changes are lost on
-page refresh. Click an event to see its inline details and actions, or select
+The standalone Gradio prototype uses sample calendar events and mock chat
+responses. Its Canvas To-do panel imports read-only submission items when you
+click Load Canvas To-do; it does not create schedule blocks. Board changes are
+saved to `results/board.sqlite3` and persist across refreshes and app restarts.
+Sample events are seeded only when the board database is first created. This is
+one local board with no user accounts. Click an event to see its inline details
+and actions, or select
 **+** to open a blank form. Day and week views show a scrollable 24-hour grid
 with overlapping events side by side; month view shows a date grid. Use the
 event list below the time grid to select very short or crowded events.
@@ -36,16 +40,24 @@ Board operations live separately in ui/board_api.py. The API provides add,
 edit, move, mark_done, mark_pending, delete, get_event, list_events, and
 find_conflicts. Mutations return an updated event list so a future AI tool
 adapter can apply the result to the active board state. The UI uses this same
-API for its add, edit, delete, completion, and event-selection actions.
+API for its add, edit, delete, and completion actions, then atomically saves the
+updated event list through `ui/board_storage.py`. The ignored SQLite file is
+`results/board.sqlite3`; it stores event titles, dates, types, completion state,
+and actual effort.
 
-With Python 3.11 or newer, install the project dependencies and run:
+With Python 3.11 or newer, install dependencies and run the local UI:
 
-```powershell
-python -m pip install -r requirements.txt
-python gradio_demo.py
-```
+    python -m pip install -r requirements.txt
+    python UI.py
 
-Open the local URL printed in the terminal. The supporting UI code is in
+Open the local URL printed in the terminal and expand Canvas To-do. Enter your
+Canvas site origin (for example, `https://canvas.yourschool.edu`) and your
+own access token, then select Load Canvas To-do. You can generate a personal
+token in Canvas under Profile menu > Approved Integrations. The password field is
+cleared after the request; the prototype does not write the token to disk or
+schedule data. Canvas
+allows manually generated tokens for testing your own app, while apps used by
+multiple people must use OAuth. The supporting UI code is in
 `ui/`. Keep the prototype local: it does not provide user authentication.
 
 ## OpenAI API key
@@ -110,9 +122,13 @@ and URL patterns are also redacted from local titles. Arbitrary names in free
 text cannot be reliably detected, so raw titles never leave the local path.
 
 The local solver can receive a task through to_planning_task after effort is
-estimated. This module does not make Canvas network requests or store tokens.
-A future connector should keep the token server-side, use read-only endpoints,
-and avoid logging raw responses.
+estimated. The Canvas client calls only the documented
+[Canvas To-do endpoint](https://developerdocs.instructure.com/services/canvas/resources/users), follows
+same-origin pagination links, rejects redirects, caps response sizes, and never
+logs response bodies or tokens. Credentials are entered into the local UI and
+used for that request only; the token is masked and cleared afterward. This
+prototype is for your own local account; Canvas requires OAuth for an app used
+by multiple people. See the official [Canvas OAuth documentation](https://developerdocs.instructure.com/services/canvas/oauth2/file.oauth).
 
 ## Part 3: solver and verifier prototype
 
