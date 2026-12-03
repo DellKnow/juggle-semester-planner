@@ -36,19 +36,23 @@ def event_button(event: dict, classes: str, style: str = "") -> str:
     )
 
 
-def render_calendar(events: list[dict], day: date, mode: str) -> str:
+def render_calendar(
+    events: list[dict], day: date, mode: str, *, today: date | None = None
+) -> str:
     weeks = calendar_weeks(day, mode)
+    today = today or datetime.now().astimezone().date()
     if mode == "Month":
         cells = []
         for week in weeks:
             for cell_day in week:
                 adjacent = " is-adjacent" if cell_day.month != day.month else ""
+                today_class = " is-today" if cell_day == today else ""
                 items = "".join(
                     event_button(event, "month-event")
                     for event in events_on_day(events, cell_day)
                 )
                 cells.append(
-                    f'<div class="month-day{adjacent}">'
+                    f'<div class="month-day{adjacent}{today_class}">'
                     f'<div class="month-date">{cell_day:%a %b %d}</div>{items}</div>'
                 )
         return (
@@ -64,7 +68,11 @@ def render_calendar(events: list[dict], day: date, mode: str) -> str:
         for _, layout in day_layouts
     ]
     columns = " ".join(f"minmax({width}px, 1fr)" for width in widths)
-    header = "".join(f'<div class="day-heading">{cell_day:%a %b %d}</div>' for cell_day in days)
+    header = "".join(
+        f'<div class="day-heading{" is-today" if cell_day == today else ""}">'
+        f'{cell_day:%a %b %d}</div>'
+        for cell_day in days
+    )
     hours = "".join(
         f'<div class="hour-label" style="top:{hour * 60}px">{hour:02d}:00</div>'
         for hour in range(24)
@@ -84,7 +92,8 @@ def render_calendar(events: list[dict], day: date, mode: str) -> str:
             if item.event["id"] not in listed_ids:
                 event_list.append(event_button(item.event, "list-event"))
                 listed_ids.add(item.event["id"])
-        day_columns.append(f'<div class="time-day">{"".join(buttons)}</div>')
+        today_class = " is-today" if cell_day == today else ""
+        day_columns.append(f'<div class="time-day{today_class}">{"".join(buttons)}</div>')
 
     minimum_width = 56 + sum(widths)
     accessible_list = (

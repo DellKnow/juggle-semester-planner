@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import secrets
 import threading
 import time
 from dataclasses import dataclass, field
@@ -28,6 +29,8 @@ DEFAULT_CHAT_MODEL = "gpt-6-luna"
 MAX_HISTORY_MESSAGES = 12
 MAX_CONTEXT_EVENTS = 100
 SESSION_TTL_SECONDS = 3600
+PENDING_BULK_REMOVE_TTL_SECONDS = 300
+MAX_PENDING_BULK_REMOVALS = 100
 
 _CONVERSATION_PROMPT = (
     "You are Juggle, a concise semester planning assistant. The action handler can "
@@ -54,56 +57,6 @@ _CONVERSATION_PROMPT = (
     "ask a concise clarification; do not reject a scheduling clarification."
 )
 
-_PLANNER_TERMS = re.compile(
-    r"\b(?:juggle|calendar|schedule|replan|assignment|homework|hw\s*#?\s*\d+|"
-    r"task|deadline|due|study|availability|available|canvas|syllabus|import|"
-    r"effort|estimate|planner|settings|profile|event|exam|quiz|paper|essay|"
-    r"project|lab|presentation|reading|report|what should i work on|next deadline)\b",
-    re.IGNORECASE,
-)
-_UI_HELP_TERMS = re.compile(
-    r"\b(?:how do i use (?:this|juggle)|"
-    r"how (?:do|can) i (?:navigate|find|open|use|switch|go to) "
-    r"(?:in|around|the|this|juggle|calendar|assignments?|chat|imports?|settings|profile)\b|"
-    r"where (?:is|are|do i find) .{0,50}\b(?:calendar|assignments?|chat|imports?|"
-    r"settings?|profile|planner|canvas|syllabus|button|menu|sidebar|page|tab|view)\b|"
-    r"help me (?:use|navigate|find|manage|schedule|organize)|"
-    r"show (?:me )?(?:the )?(?:commands|options)|what can you do|"
-    r"what does (?:this|that|the .{0,40}button|.{1,50} in juggle) do)\b",
-    re.IGNORECASE,
-)
-_CONTENT_WORK_TERMS = re.compile(
-    r"\b(?:solve|calculate|compute|prove|derive|differentiate|integrate|"
-    r"simplify|factor|multiply|divide)\b|"
-    r"\b(?:write|draft|answer|finish)\s+(?:my\s+)?(?:homework|assignment|"
-    r"problem|paper|essay|report|project|solution)\b",
-    re.IGNORECASE,
-)
-_ARITHMETIC_EXPRESSION = re.compile(
-    r"\b\d+(?:\.\d+)?\s*[+*/^]\s*\d+(?:\.\d+)?\b|"
-    r"\b\d+(?:\.\d+)?\s+(?:plus|minus|times|multiplied by|divided by)\s+"
-    r"\d+(?:\.\d+)?\b|\b\d+(?:\.\d+)?\s*%\s*of\s*\d+(?:\.\d+)?\b",
-    re.IGNORECASE,
-)
-_DATE_LITERAL = re.compile(
-    r"\b(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?)\b"
-)
-_SELECTED_CONTEXT_QUESTION = re.compile(
-    r"\b(?:what|when|how|where|which|tell me about|summari[sz]e|show me|"
-    r"status|did|does|is|was)\b",
-    re.IGNORECASE,
-)
-_SELECTED_CONTEXT_REFERENCE = re.compile(
-    r"\b(?:this|that|it|selected item|selected assignment|study block)\b",
-    re.IGNORECASE,
-)
-_SCHEDULING_FOLLOWUP = re.compile(
-    r"\b(?:busy|unavailable|not available|choose (?:another|other|a different) "
-    r"(?:time|slot)|pick (?:another|other|a different) (?:time|slot)|"
-    r"find (?:another|a different) (?:time|slot)|move this assignment|"
-    r"reschedule (?:this|that|it|this assignment|that assignment))\b",
-    re.IGNORECASE,
-)
 _SELECTION_REPLY = re.compile(
     r"^\s*(?:this|that|it|this one|that one|same one|this block|that block|"
     r"this assignment|that assignment|the selected one|the one I selected|"
@@ -134,50 +87,30 @@ def _is_move_selection_followup(message: str, history: list[dict] | None) -> boo
     return False
 
 
-def _is_juggle_scope_message(
-    message: str,
-    *,
-    selected_event_id: str | None = None,
-    selection_followup: bool = False,
-) -> bool:
-    """Gate free-form chat to Juggle help and assignment/calendar management."""
-    clean = SafeCalendarChat._normalise_message(message)
-    if clean is None:
-        return True  # Existing privacy and injection checks produce the response.
-    # A slash in a numeric date such as 12/3/26 is not a request to do division.
-    arithmetic_text = _DATE_LITERAL.sub(" ", clean)
-    if _ARITHMETIC_EXPRESSION.search(arithmetic_text) or _CONTENT_WORK_TERMS.search(clean):
-        return False
-    if selection_followup:
-        return True
-    if _SCHEDULING_FOLLOWUP.search(clean):
-        return True
-    if selected_event_id and re.match(
-        r"(?i)^\s*(?:please\s+)?(?:mark|complete|finish|delete|remove|edit|change|move)\b",
-        clean,
-    ):
-        return True
-    if (
-        selected_event_id
-        and _SELECTED_CONTEXT_QUESTION.search(clean)
-        and _SELECTED_CONTEXT_REFERENCE.search(clean)
-    ):
-        return True
-    return bool(
-        _PLANNER_TERMS.search(clean)
-        or _UI_HELP_TERMS.search(clean)
-    )
-
-
 class ChatError(RuntimeError):
     """An error that can be displayed without exposing provider details."""
 
 
 @dataclass
 class _Session:
-    service: SafeCalendarChat
+    service: SafeCalendarChat | None
     lock: threading.RLock = field(default_factory=threading.RLock)
     last_used: float = field(default_factory=time.monotonic)
+    pending_bulk_removals: dict[str, _PendingBulkRemoval] = field(default_factory=dict)
+    pending_class_removals: dict[str, _PendingBulkEventRemoval] = field(default_factory=dict)
+    pending_commitment_removals: dict[str, _PendingBulkEventRemoval] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class _PendingBulkRemoval:
+    task_ids: tuple[str, ...]
+    expires_at: float
+
+
+@dataclass(frozen=True)
+class _PendingBulkEventRemoval:
+    events: tuple[dict, ...]
+    expires_at: float
 
 
 class ChatController:
@@ -195,7 +128,19 @@ class ChatController:
         with self._lock:
             self._sessions.pop(session_id, None)
 
-    def _session(self, session_id: str, *, create: bool) -> _Session:
+    def _new_service(self) -> SafeCalendarChat:
+        load_dotenv(ROOT / ".env", override=False)
+        if not os.getenv("OPENAI_API_KEY", "").strip():
+            raise ChatError("Set OPENAI_API_KEY in .env or your environment to use chat.")
+        model = os.getenv("JUGGLE_CHAT_MODEL", DEFAULT_CHAT_MODEL).strip()
+        if not model:
+            raise ChatError("JUGGLE_CHAT_MODEL must not be empty.")
+        client = OpenAI(timeout=30.0, max_retries=0)
+        return SafeCalendarChat(client, self.store, model=model)
+
+    def _session(
+        self, session_id: str, *, create: bool, require_service: bool = True
+    ) -> _Session:
         with self._lock:
             now = time.monotonic()
             for key, session in list(self._sessions.items()):
@@ -205,15 +150,10 @@ class ChatController:
             if session is None:
                 if not create:
                     raise ChatError("That confirmation expired. Submit the request again.")
-                load_dotenv(ROOT / ".env", override=False)
-                if not os.getenv("OPENAI_API_KEY", "").strip():
-                    raise ChatError("Set OPENAI_API_KEY in .env or your environment to use chat.")
-                model = os.getenv("JUGGLE_CHAT_MODEL", DEFAULT_CHAT_MODEL).strip()
-                if not model:
-                    raise ChatError("JUGGLE_CHAT_MODEL must not be empty.")
-                client = OpenAI(timeout=30.0, max_retries=0)
-                session = _Session(SafeCalendarChat(client, self.store, model=model))
+                session = _Session(self._new_service() if require_service else None)
                 self._sessions[session_id] = session
+            elif require_service and session.service is None:
+                session.service = self._new_service()
             session.last_used = now
             return session
 
@@ -261,18 +201,6 @@ class ChatController:
         selected_event_id: str | None,
     ) -> ChatResponse:
         selection_followup = _is_move_selection_followup(message, history)
-        if not _is_juggle_scope_message(
-            message,
-            selected_event_id=selected_event_id,
-            selection_followup=selection_followup,
-        ):
-            return ChatResponse(
-                status="rejected",
-                message=(
-                    "I can help you use Juggle or manage assignments and your schedule. "
-                    "I can’t answer unrelated questions or do assignment work."
-                ),
-            )
         session = self._session(session_id, create=True)
         with session.lock:
             events = self.store.load_events()
@@ -324,10 +252,19 @@ class ChatController:
                                 and item["type"] == "Study"
                             ],
                         }
+            if session.service is None:
+                raise ChatError("The chat interpreter is unavailable. Please restart Juggle.")
             result = session.service.handle_message(
                 message, selected_event_id=selected_event_id,
                 context=context, allow_conversation=True,
             )
+            if result.status == "remove_all_assignments_request":
+                return self._stage_remove_all_assignments(session)
+            if result.status == "remove_all_classes_request":
+                return self._stage_remove_all_classes(session)
+            if result.status == "remove_commitment_request":
+                data = result.data if isinstance(result.data, dict) else {}
+                return self._stage_remove_commitment(session, data.get("event"))
             if result.status == "availability_request":
                 data = result.data if isinstance(result.data, dict) else {}
                 return self._block_selected_time_and_replan(
@@ -345,8 +282,18 @@ class ChatController:
                         status="rejected",
                         message=f"I couldn't replan the schedule: {exc}",
                     )
+                if replanned.get("triage") and replanned.get("options"):
+                    return ChatResponse(
+                        status="triage_options",
+                        message=replanned["message"],
+                        data={
+                            "options": replanned["options"],
+                            "request": replanned["request"],
+                            "summary": replanned["summary"],
+                        },
+                    )
                 return ChatResponse(
-                    status="schedule_completed" if replanned["saved"] else "read_only",
+                    status=("schedule_completed" if replanned["saved"] else "availability_saved"),
                     message=replanned["message"],
                 )
             if result.status == "assignment_request":
@@ -365,8 +312,18 @@ class ChatController:
                         status="rejected",
                         message=f"The assignment was not added: {exc}",
                     )
+                if scheduled.get("triage") and scheduled.get("options"):
+                    return ChatResponse(
+                        status="triage_options",
+                        message=scheduled["message"],
+                        data={
+                            "options": scheduled["options"],
+                            "request": scheduled["request"],
+                            "summary": scheduled["summary"],
+                        },
+                    )
                 return ChatResponse(
-                    status="schedule_completed" if scheduled["saved"] else "read_only",
+                    status=("schedule_completed" if scheduled["saved"] else "availability_saved"),
                     message=scheduled["message"],
                 )
             if result.status == "assignment_batch_request":
@@ -383,12 +340,23 @@ class ChatController:
                         status="rejected",
                         message=f"I couldn't plan that batch: {exc}",
                     )
+                if scheduled.get("triage") and scheduled.get("options"):
+                    return ChatResponse(
+                        status="triage_options",
+                        message=scheduled["message"],
+                        data={
+                            "options": scheduled["options"],
+                            "request": scheduled["request"],
+                            "summary": scheduled["summary"],
+                        },
+                    )
                 return ChatResponse(
-                    status="schedule_completed" if scheduled["saved"] else "read_only",
+                    status=("schedule_completed" if scheduled["saved"] else "availability_saved"),
                     message=scheduled["message"],
                 )
             if result.status != "conversation":
                 return result
+
             try:
                 response = session.service.client.responses.create(
                     model=session.service.model,
@@ -422,6 +390,164 @@ class ChatController:
             except ChatServiceError as exc:
                 raise ChatError(str(exc)) from None
             return ChatResponse(status="read_only", message=reply)
+
+    def _stage_remove_all_assignments(self, session: _Session) -> ChatResponse:
+        now = time.monotonic()
+        session.pending_bulk_removals = {
+            token: pending
+            for token, pending in session.pending_bulk_removals.items()
+            if pending.expires_at > now
+        }
+        if len(session.pending_bulk_removals) >= MAX_PENDING_BULK_REMOVALS:
+            return ChatResponse(
+                status="rejected",
+                message="There are too many unconfirmed removals. Try again after they expire.",
+            )
+        try:
+            if self.planner_controller is None:
+                self.planner_controller = PlannerIntegration(self.store)
+            saved = self.planner_controller.planner_store.load_inputs(
+                self.planner_controller.profile_id
+            )
+        except (PlannerIntegrationError, PlannerStorageError, ValueError) as exc:
+            return ChatResponse(
+                status="rejected",
+                message=f"I couldn't load saved assignments: {exc}",
+            )
+        if not saved.tasks:
+            return ChatResponse(
+                status="read_only",
+                message="There are no saved assignments to remove.",
+            )
+        task_ids = tuple(task.task_id for task in saved.tasks)
+        if any(not task_id for task_id in task_ids):
+            return ChatResponse(
+                status="rejected",
+                message="One or more saved assignments have invalid identifiers; nothing was changed.",
+            )
+        token = secrets.token_urlsafe(24)
+        session.pending_bulk_removals[token] = _PendingBulkRemoval(
+            task_ids=task_ids,
+            expires_at=now + PENDING_BULK_REMOVE_TTL_SECONDS,
+        )
+        return ChatResponse(
+            status="confirmation_required",
+            message=(
+                f"This will remove all {len(saved.tasks)} saved assignments and their "
+                "scheduled study blocks. Confirm to continue."
+            ),
+            data={
+                "action": "remove_all_assignments",
+                "count": len(saved.tasks),
+                "assignments": [task.title for task in saved.tasks],
+            },
+            confirmation_token=token,
+        )
+
+    def _stage_remove_all_classes(self, session: _Session) -> ChatResponse:
+        now = time.monotonic()
+        session.pending_class_removals = {
+            token: pending
+            for token, pending in session.pending_class_removals.items()
+            if pending.expires_at > now
+        }
+        if len(session.pending_class_removals) >= MAX_PENDING_BULK_REMOVALS:
+            return ChatResponse(
+                status="rejected",
+                message="There are too many unconfirmed removals. Try again after they expire.",
+            )
+        try:
+            events = self.store.load_events()
+        except BoardStorageError as exc:
+            return ChatResponse(status="rejected", message=str(exc))
+        classes = tuple(
+            dict(event)
+            for event in events
+            if event.get("type") == "Commitment"
+            and re.search(r"\b(?:class(?:es)?|lectures?)\b", event.get("title", ""), re.IGNORECASE)
+        )
+        if not classes:
+            return ChatResponse(
+                status="read_only",
+                message=(
+                    "I couldn't find calendar commitments labeled as classes. "
+                    "Select a class event on Calendar to remove it individually."
+                ),
+            )
+        token = secrets.token_urlsafe(24)
+        session.pending_class_removals[token] = _PendingBulkEventRemoval(
+            events=classes,
+            expires_at=now + PENDING_BULK_REMOVE_TTL_SECONDS,
+        )
+        return ChatResponse(
+            status="confirmation_required",
+            message=(
+                f"This will remove {len(classes)} calendar class event(s). "
+                "Confirm to continue."
+            ),
+            data={
+                "action": "remove_class_events",
+                "count": len(classes),
+                "classes": [
+                    {
+                        "title": event.get("title", ""),
+                        "start": event.get("start", ""),
+                        "end": event.get("end", ""),
+                    }
+                    for event in classes
+                ],
+            },
+            confirmation_token=token,
+        )
+
+    def _stage_remove_commitment(
+        self, session: _Session, event: dict | None
+    ) -> ChatResponse:
+        if not isinstance(event, dict) or event.get("type") != "Commitment":
+            return ChatResponse(
+                status="rejected",
+                message="I couldn't identify that calendar commitment. Nothing was changed.",
+            )
+        try:
+            current = self.store.load_events()
+        except BoardStorageError as exc:
+            return ChatResponse(status="rejected", message=str(exc))
+        saved = next((item for item in current if item.get("id") == event.get("id")), None)
+        if saved != event:
+            return ChatResponse(
+                status="rejected",
+                message="That commitment changed. Refresh Calendar and submit the request again.",
+            )
+        now = time.monotonic()
+        session.pending_commitment_removals = {
+            token: pending
+            for token, pending in session.pending_commitment_removals.items()
+            if pending.expires_at > now
+        }
+        if len(session.pending_commitment_removals) >= MAX_PENDING_BULK_REMOVALS:
+            return ChatResponse(
+                status="rejected",
+                message="There are too many unconfirmed removals. Try again after they expire.",
+            )
+        token = secrets.token_urlsafe(24)
+        session.pending_commitment_removals[token] = _PendingBulkEventRemoval(
+            events=(dict(event),),
+            expires_at=now + PENDING_BULK_REMOVE_TTL_SECONDS,
+        )
+        before = {
+            key: event.get(key)
+            for key in ("id", "title", "start", "end", "type", "completed", "actual_minutes")
+        }
+        return ChatResponse(
+            status="confirmation_required",
+            message=(
+                f"I found {event.get('title', 'that commitment')} on "
+                f"{event.get('start', '')}. Confirm to remove it from Calendar and "
+                "saved planning constraints, if present."
+            ),
+            data={"action": "delete", "before": before, "after": None},
+            confirmation_token=token,
+        )
 
     def _block_selected_time_and_replan(
         self,
@@ -554,6 +680,114 @@ class ChatController:
             )
 
     def confirm(self, session_id: str, token: str, *, approved: bool) -> ChatResponse:
-        session = self._session(session_id, create=False)
+        session = self._session(session_id, create=False, require_service=False)
         with session.lock:
+            pending = session.pending_bulk_removals.pop(token, None)
+            if pending is not None:
+                if not isinstance(approved, bool):
+                    return ChatResponse(
+                        status="rejected",
+                        message="Approval must be an explicit yes or no.",
+                    )
+                if pending.expires_at <= time.monotonic():
+                    return ChatResponse(
+                        status="rejected",
+                        message="That removal preview expired. Submit the request again.",
+                    )
+                if not approved:
+                    return ChatResponse(
+                        status="cancelled", message="The removal was cancelled."
+                    )
+                if self.planner_controller is None:
+                    self.planner_controller = PlannerIntegration(self.store)
+                try:
+                    result = self.planner_controller.remove_assignments(
+                        list(pending.task_ids)
+                    )
+                except (PlannerIntegrationError, PlannerStorageError, ValueError) as exc:
+                    return ChatResponse(
+                        status="rejected",
+                        message=f"Assignments were not removed: {exc}",
+                    )
+                return ChatResponse(
+                    status="completed",
+                    message=result["message"],
+                    data={
+                        "removed_assignments": result["removed_assignments"],
+                        "removed_blocks": result["removed_blocks"],
+                    },
+                )
+            pending_commitment = session.pending_commitment_removals.pop(token, None)
+            if pending_commitment is not None:
+                if not isinstance(approved, bool):
+                    return ChatResponse(
+                        status="rejected",
+                        message="Approval must be an explicit yes or no.",
+                    )
+                if pending_commitment.expires_at <= time.monotonic():
+                    return ChatResponse(
+                        status="rejected",
+                        message="That removal preview expired. Submit the request again.",
+                    )
+                if not approved:
+                    return ChatResponse(
+                        status="cancelled", message="The removal was cancelled."
+                    )
+                event = pending_commitment.events[0]
+                try:
+                    if self.planner_controller is None:
+                        self.planner_controller = PlannerIntegration(self.store)
+                    result = self.planner_controller.remove_commitment(event["id"])
+                except (PlannerIntegrationError, PlannerStorageError, BoardStorageError, ValueError) as exc:
+                    return ChatResponse(
+                        status="rejected",
+                        message=f"The commitment was not removed: {exc}",
+                    )
+                return ChatResponse(
+                    status="completed",
+                    message=result["message"],
+                    data={
+                        "removed_commitment": result["removed_event_id"],
+                        "removed_planner_commitments": result["removed_planner_commitments"],
+                    },
+                )
+            pending_classes = session.pending_class_removals.pop(token, None)
+            if pending_classes is not None:
+                if not isinstance(approved, bool):
+                    return ChatResponse(
+                        status="rejected",
+                        message="Approval must be an explicit yes or no.",
+                    )
+                if pending_classes.expires_at <= time.monotonic():
+                    return ChatResponse(
+                        status="rejected",
+                        message="That removal preview expired. Submit the request again.",
+                    )
+                if not approved:
+                    return ChatResponse(
+                        status="cancelled", message="The removal was cancelled."
+                    )
+                expected = {event["id"]: event for event in pending_classes.events}
+                try:
+                    if self.planner_controller is None:
+                        self.planner_controller = PlannerIntegration(self.store)
+                    result = self.planner_controller.remove_commitments(
+                        list(expected),
+                        expected_snapshot=list(pending_classes.events),
+                    )
+                except (
+                    BoardStorageError, PlannerIntegrationError,
+                    PlannerStorageError, ValueError,
+                ) as exc:
+                    return ChatResponse(status="rejected", message=str(exc))
+                return ChatResponse(
+                    status="completed",
+                    message=result["message"],
+                    data={"removed_events": len(expected)},
+                )
+            if session.service is None:
+                return ChatResponse(
+                    status="rejected",
+                    message="That confirmation expired or is invalid. Submit the request again.",
+                )
             return session.service.confirm(token, approved=approved)

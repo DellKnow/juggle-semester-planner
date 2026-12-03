@@ -221,7 +221,10 @@ class PlannerStore:
 
     def load_setting(self, profile_id: str, setting_name: str) -> str | None:
         self._validate_profile_id(profile_id)
-        if setting_name != "canvas_base_url":
+        if setting_name not in {
+            "canvas_base_url", "available_from", "available_until",
+            "deferred_task_ids",
+        }:
             raise PlannerStorageError("The requested local setting is not supported.")
         try:
             with self._connection() as db:
@@ -236,7 +239,10 @@ class PlannerStore:
 
     def save_setting(self, profile_id: str, setting_name: str, setting_value: str) -> None:
         self._validate_profile_id(profile_id)
-        if setting_name != "canvas_base_url" or not isinstance(setting_value, str):
+        if setting_name not in {
+            "canvas_base_url", "available_from", "available_until",
+            "deferred_task_ids",
+        } or not isinstance(setting_value, str):
             raise PlannerStorageError("The requested local setting is not supported.")
         try:
             with self._connection() as db:

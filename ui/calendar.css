@@ -129,12 +129,14 @@ button.is-complete {
 }
 
 .month-grid {
-    min-width: 840px;
+    width: 100%;
+    min-width: 0;
     display: grid;
-    grid-template-columns: repeat(7, minmax(120px, 1fr));
+    grid-template-columns: repeat(7, minmax(0, 1fr));
 }
 
 .month-day {
+    min-width: 0;
     min-height: 112px;
     padding: 6px;
     border-right: 1px solid #cbd5e1;
@@ -146,11 +148,33 @@ button.is-complete {
     background: #eef2f7;
 }
 
+.month-day.is-today {
+    background: #e0e7ff;
+    box-shadow: inset 0 0 0 2px #6366f1;
+}
+
 .month-date {
     color: #334155;
     font-weight: 600;
     font-size: 12px;
     margin: 0 0 6px;
+}
+
+.day-heading.is-today {
+    color: #3730a3;
+    background: #e0e7ff;
+    box-shadow: inset 0 -2px #6366f1;
+}
+
+.time-day.is-today {
+    background-color: #eef2ff;
+    background-image: repeating-linear-gradient(
+        to bottom,
+        #eef2ff 0, #eef2ff 29px,
+        #dfe5f3 29px, #dfe5f3 30px,
+        #eef2ff 30px, #eef2ff 59px,
+        #bcc8e3 59px, #bcc8e3 60px
+    );
 }
 
 button.month-event, button.list-event {
@@ -183,7 +207,23 @@ button.month-event, button.list-event {
     }
 
     .month-day {
-        min-height: 90px;
+        min-height: 74px;
+        padding: 3px 2px;
+    }
+
+    .month-date {
+        margin-bottom: 3px;
+        font-size: .58rem;
+        line-height: 1.2;
+        text-align: center;
+    }
+
+    button.month-event {
+        padding: 2px 2px;
+        margin-bottom: 2px;
+        font-size: .57rem;
+        line-height: 1.15;
+        overflow-wrap: anywhere;
     }
 }
 

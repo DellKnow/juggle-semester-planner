@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, time, timedelta
 from html import escape
+import json
 import os
 from pathlib import Path
 from typing import Any
@@ -80,21 +81,35 @@ class PlannerIntegration:
         """Restore the saved profile and weekly availability into the controls."""
         saved = self.planner_store.load_inputs(self.profile_id)
         windows = saved.availability
+        profile = saved.profile
         if windows:
             day_labels = {number: label for label, number in WEEKDAYS.items()}
             selected_days = sorted(
                 {day_labels[window.start.weekday()] for window in windows},
                 key=lambda day: WEEKDAYS[day],
             )
-            first = min(windows, key=lambda window: window.start)
+            first_unclipped = min(
+                (window for window in windows if window.start.date() > today),
+                key=lambda window: window.start,
+                default=None,
+            )
             last = max(windows, key=lambda window: window.end)
-            available_from = first.start.strftime("%H:%M")
-            available_until = last.end.strftime("%H:%M")
+            available_from = (
+                self.planner_store.load_setting(self.profile_id, "available_from")
+                or (
+                    first_unclipped.start.strftime("%H:%M")
+                    if first_unclipped is not None
+                    else f"{profile.earliest_work_hour:02d}:00"
+                )
+            )
+            available_until = (
+                self.planner_store.load_setting(self.profile_id, "available_until")
+                or last.end.strftime("%H:%M")
+            )
         else:
             selected_days = ["Mon", "Tue", "Wed", "Thu", "Fri"]
             available_from = "08:00"
             available_until = "21:00"
-        profile = saved.profile
         return (
             today.isoformat(),
             (today + timedelta(days=13)).isoformat(),
@@ -203,6 +218,10 @@ class PlannerIntegration:
         sleep_end = self._whole_number(sleep_end_hour, "Sleep end hour", minimum=0)
         if any(hour > 23 for hour in (preferred, sleep_start, sleep_end)):
             raise PlannerIntegrationError("Profile hours must be from 0 through 23.")
+        if maximum < minimum:
+            raise PlannerIntegrationError(
+                "Longest session must be at least as long as the shortest session."
+            )
         try:
             profile = UserProfile(
                 daily_work_limit_minutes=daily,
@@ -214,8 +233,11 @@ class PlannerIntegration:
                 sleep_start_hour=sleep_start,
                 sleep_end_hour=sleep_end,
             )
-        except ValueError as exc:
-            raise PlannerIntegrationError(f"Invalid planning profile: {exc}") from None
+        except Exception:
+            raise PlannerIntegrationError(
+                "Planning settings are inconsistent. Check the availability hours, "
+                "session limits, and sleep hours."
+            ) from None
         return first, last, availability, profile
 
     def save_preferences(
@@ -246,6 +268,12 @@ class PlannerIntegration:
             commitments=saved.commitments,
             source_evidence=saved.source_evidence,
         )
+        self.planner_store.save_setting(
+            self.profile_id, "available_from", self._time(available_from, "available-from time").strftime("%H:%M")
+        )
+        self.planner_store.save_setting(
+            self.profile_id, "available_until", self._time(available_until, "available-until time").strftime("%H:%M")
+        )
         return f"Saved profile and availability locally for {len(availability)} days."
 
     def canvas_base_url(self) -> str:
@@ -266,16 +294,44 @@ class PlannerIntegration:
         )
         return normalized
 
+    def _ordered_tasks(self) -> list[PlanningTask]:
+        saved = self.planner_store.load_inputs(self.profile_id)
+
+        def due_sort_key(task: PlanningTask):
+            due_at = task.due_at
+            if due_at.tzinfo is None:
+                due_at = due_at.replace(tzinfo=self.timezone)
+            else:
+                due_at = due_at.astimezone(self.timezone)
+            return due_at, task.title.casefold(), task.task_id
+
+        return sorted(saved.tasks, key=due_sort_key)
+
+    def _deferred_task_ids(self) -> set[str]:
+        raw = self.planner_store.load_setting(self.profile_id, "deferred_task_ids")
+        try:
+            value = json.loads(raw or "[]")
+        except (TypeError, json.JSONDecodeError):
+            return set()
+        return {item for item in value if isinstance(item, str)} if isinstance(value, list) else set()
+
+    def _save_deferred_task_ids(self, task_ids: set[str]) -> None:
+        self.planner_store.save_setting(
+            self.profile_id,
+            "deferred_task_ids",
+            json.dumps(sorted(task_ids)),
+        )
+
     def task_rows(self) -> list[list[str | int]]:
         """Return editable local due dates, times, and effort estimates."""
-        saved = self.planner_store.load_inputs(self.profile_id)
+        deferred_ids = self._deferred_task_ids()
         rows = []
-        for task in saved.tasks:
+        for task in self._ordered_tasks():
             due_at = task.due_at
             if due_at.tzinfo is not None:
                 due_at = due_at.astimezone(self.timezone)
             rows.append([
-                task.title,
+                f"{task.title} (Deferred)" if task.task_id in deferred_ids else task.title,
                 due_at.strftime("%Y-%m-%d"),
                 due_at.strftime("%H:%M"),
                 task.effort_minutes,
@@ -285,26 +341,16 @@ class PlannerIntegration:
 
     def task_choices(self) -> list[tuple[str, str]]:
         """Return assignment labels paired with stable IDs for removal controls."""
-        saved = self.planner_store.load_inputs(self.profile_id)
-        def due_sort_key(task: PlanningTask):
-            due_at = task.due_at
-            if due_at.tzinfo is None:
-                due_at = due_at.replace(tzinfo=self.timezone)
-            else:
-                due_at = due_at.astimezone(self.timezone)
-            return due_at, task.title.casefold(), task.task_id
-
-        ordered = sorted(
-            saved.tasks,
-            key=due_sort_key,
-        )
+        ordered = self._ordered_tasks()
+        deferred_ids = self._deferred_task_ids()
         labels: dict[str, int] = {}
         rows = []
         for task in ordered:
             due_at = task.due_at
             if due_at.tzinfo is not None:
                 due_at = due_at.astimezone(self.timezone)
-            label = f"{task.title} - due {due_at:%Y-%m-%d}"
+            deferred_mark = " (Deferred)" if task.task_id in deferred_ids else ""
+            label = f"{task.title}{deferred_mark} - due {due_at:%Y-%m-%d}"
             labels[label] = labels.get(label, 0) + 1
             rows.append((label, task.task_id))
         duplicate_labels = {label for label, count in labels.items() if count > 1}
@@ -320,23 +366,25 @@ class PlannerIntegration:
         """Keep a server-side version for rejecting stale task edits."""
         return [
             task.model_dump(mode="json")
-            for task in self.planner_store.load_inputs(self.profile_id).tasks
+            for task in self._ordered_tasks()
         ]
 
     def save_task_rows(self, rows: Any, original_snapshot: list[dict]) -> int:
         """Save only explicit local due-date, due-time, and effort edits."""
         saved = self.planner_store.load_inputs(self.profile_id)
-        current_snapshot = [task.model_dump(mode="json") for task in saved.tasks]
+        ordered_tasks = self._ordered_tasks()
+        current_snapshot = [task.model_dump(mode="json") for task in ordered_tasks]
         if original_snapshot != current_snapshot:
             raise PlannerIntegrationError(
                 "Saved assignments changed since this table loaded. Reload the table and try again."
             )
         table = rows.tolist() if hasattr(rows, "tolist") else rows
-        if not isinstance(table, list) or len(table) != len(saved.tasks):
+        if not isinstance(table, list) or len(table) != len(ordered_tasks):
             raise PlannerIntegrationError("Assignment rows changed. Reload the table and try again.")
         expected_rows = self.task_rows()
         updated_tasks = []
-        for task, row, expected in zip(saved.tasks, table, expected_rows):
+        updated_by_id = {}
+        for task, row, expected in zip(ordered_tasks, table, expected_rows):
             if hasattr(row, "tolist"):
                 row = row.tolist()
             if not isinstance(row, (list, tuple)) or len(row) < 5:
@@ -362,7 +410,8 @@ class PlannerIntegration:
             if effort != task.effort_minutes:
                 updates["effort_minutes"] = effort
                 updates["effort_estimate_source"] = "user"
-            updated_tasks.append(task.model_copy(update=updates) if updates else task)
+            updated_by_id[task.task_id] = task.model_copy(update=updates) if updates else task
+        updated_tasks = [updated_by_id[task.task_id] for task in saved.tasks]
 
         self.planner_store.save_inputs(
             self.profile_id,
@@ -373,6 +422,166 @@ class PlannerIntegration:
             source_evidence=saved.source_evidence,
         )
         return len(updated_tasks)
+
+    def remove_commitment(self, event_id: str) -> dict:
+        """Remove a fixed calendar commitment and its saved planning constraint."""
+        result = self.remove_commitments([event_id])
+        result["removed_event_id"] = event_id
+        return result
+
+    def remove_commitments(
+        self,
+        event_ids: list[str],
+        *,
+        expected_snapshot: list[dict] | None = None,
+    ) -> dict:
+        """Remove fixed calendar commitments and matching constraints in one pass."""
+        if (
+            not isinstance(event_ids, list)
+            or not event_ids
+            or any(not isinstance(event_id, str) or not event_id for event_id in event_ids)
+            or len(event_ids) != len(set(event_ids))
+        ):
+            raise PlannerIntegrationError("Select a calendar commitment to remove.")
+        saved = self.planner_store.load_inputs(self.profile_id)
+        board_store = self.backend.board_store
+        if board_store is None:
+            raise PlannerIntegrationError("The schedule board is unavailable.")
+        current_events = board_store.load_events()
+        event_ids_set = set(event_ids)
+        expected_events = {
+            item["id"]: item
+            for item in current_events
+            if item.get("id") in event_ids_set and item.get("type") == "Commitment"
+        }
+        if set(expected_events) != event_ids_set:
+            raise PlannerIntegrationError(
+                "One or more calendar commitments no longer exist. Refresh the calendar and try again."
+            )
+        if expected_snapshot is not None:
+            supplied_events = {
+                item.get("id"): item
+                for item in expected_snapshot
+                if isinstance(item, dict)
+            }
+            if set(supplied_events) != event_ids_set or any(
+                supplied_events.get(event_id) != expected_events[event_id]
+                for event_id in event_ids_set
+            ):
+                raise PlannerIntegrationError(
+                    "The calendar changed after the preview. Refresh and submit the request again."
+                )
+
+        def local_time(value: datetime) -> datetime:
+            return value.replace(tzinfo=self.timezone) if value.tzinfo is None else value.astimezone(self.timezone)
+
+        def event_key(event: dict) -> tuple[str, datetime, datetime]:
+            try:
+                event_start = datetime.fromisoformat(event["start"])
+                event_end = datetime.fromisoformat(event["end"])
+            except (KeyError, TypeError, ValueError):
+                raise PlannerIntegrationError(
+                    "A calendar commitment has invalid times and could not be removed."
+                ) from None
+            return (
+                str(event.get("title", "")).strip().casefold(),
+                local_time(event_start),
+                local_time(event_end),
+            )
+
+        selected_keys = {event_key(event) for event in expected_events.values()}
+        remaining_keys = {
+            event_key(event)
+            for event in current_events
+            if event.get("type") == "Commitment" and event.get("id") not in event_ids_set
+        }
+        keys_to_remove = selected_keys - remaining_keys
+
+        def planner_key(item: FixedCommitment) -> tuple[str, datetime, datetime]:
+            return (
+                item.label.strip().casefold(),
+                local_time(item.start),
+                local_time(item.end),
+            )
+
+        matches = [item for item in saved.commitments if planner_key(item) in keys_to_remove]
+        updated_commitments = [item for item in saved.commitments if item not in matches]
+        planner_changed = len(updated_commitments) != len(saved.commitments)
+        if planner_changed:
+            self.planner_store.save_inputs(
+                self.profile_id,
+                profile=saved.profile,
+                tasks=saved.tasks,
+                availability=saved.availability,
+                commitments=updated_commitments,
+                source_evidence=saved.source_evidence,
+            )
+
+        def remove_event(events: list[dict]) -> tuple[list[dict], int]:
+            if events != current_events:
+                raise PlannerIntegrationError(
+                    "The calendar changed during removal. Refresh it and try again."
+                )
+            current_by_id = {item["id"]: item for item in events}
+            if any(
+                current_by_id.get(event_id) != event
+                for event_id, event in expected_events.items()
+            ):
+                raise PlannerIntegrationError(
+                    "A calendar commitment changed during removal. Refresh and try again."
+                )
+            updated = [item for item in events if item["id"] not in event_ids_set]
+            return updated, len(events) - len(updated)
+
+        try:
+            board_store.mutate(remove_event)
+        except Exception:
+            if planner_changed:
+                try:
+                    self.planner_store.save_inputs(
+                        self.profile_id,
+                        profile=saved.profile,
+                        tasks=saved.tasks,
+                        availability=saved.availability,
+                        commitments=saved.commitments,
+                        source_evidence=saved.source_evidence,
+                    )
+                except PlannerStorageError:
+                    raise PlannerIntegrationError(
+                        "Removal could not finish cleanly. Reload the planner and calendar."
+                    ) from None
+            raise
+
+        if len(event_ids) == 1:
+            title = expected_events[event_ids[0]].get("title", "commitment")
+            message = f"Removed {title} from Calendar."
+        else:
+            message = f"Removed {len(event_ids)} commitments from Calendar."
+        if saved.tasks:
+            try:
+                schedule = self.replan_saved_schedule()
+            except Exception:
+                schedule = {
+                    "saved": False,
+                    "message": "Automatic replanning failed; use Generate and save schedule.",
+                }
+            if schedule["saved"]:
+                message += " Remaining assignments were replanned and saved."
+            else:
+                message += (
+                    " The remaining schedule was not rebuilt. " + schedule["message"]
+                )
+        elif planner_changed:
+            message += (
+                " Its saved planning constraint was also removed."
+                if len(event_ids) == 1
+                else " Their saved planning constraints were also removed."
+            )
+        return {
+            "removed_event_ids": event_ids,
+            "removed_planner_commitments": len(matches),
+            "message": message,
+        }
 
     def remove_assignment(self, task_id: str) -> dict:
         """Remove one saved assignment and all of its linked study blocks."""
@@ -415,6 +624,7 @@ class PlannerIntegration:
             commitments=saved.commitments,
             source_evidence=updated_evidence,
         )
+        self._save_deferred_task_ids(self._deferred_task_ids() - requested_ids)
 
         def remove_linked_blocks(events: list[dict]) -> tuple[list[dict], int]:
             if events != current_events:
@@ -676,7 +886,9 @@ class PlannerIntegration:
             if added and estimate_source == "policy"
             else f"with a {task.effort_minutes}-minute estimate"
         )
-        due_time_note = " (deadline time assumed from the phrase used)" if due_time_assumed else ""
+        due_time_note = (
+            f" (deadline time assumed: {deadline:%I:%M %p})" if due_time_assumed else ""
+        )
         schedule = self._replan_saved_tasks(through=deadline.date())
         due_label = deadline.strftime("%a %b %d at %I:%M %p")
         if schedule["saved"]:
@@ -687,7 +899,7 @@ class PlannerIntegration:
             return {
                 "saved": True,
                 "message": (
-                    f"{action_text} {title}, due {due_label}{due_time_note}, "
+                    f"{action_text} {escape(title)}, due {due_label}{due_time_note}, "
                     f"{estimate_note}. The solver scheduled it in {block_count} study "
                     "block(s), verified the plan, and updated the calendar."
                 ),
@@ -695,16 +907,20 @@ class PlannerIntegration:
         if schedule.get("triage"):
             return {
                 "saved": False,
+                "triage": True,
+                "options": schedule.get("options", []),
+                "request": schedule.get("request"),
+                "summary": schedule.get("summary", ""),
                 "message": (
-                    f"{action_text} {title}, but all work does not fit the current profile. "
-                    "The calendar was left unchanged. Open Planner and generate a schedule "
-                    "to review the ranked triage options."
+                    f"{action_text} {escape(title)}, due {due_label}{due_time_note}, {estimate_note}. "
+                    "Not all assignments fit the current profile, so the calendar was "
+                    "left unchanged. Verified alternatives are ready to review."
                 ),
             }
         return {
             "saved": False,
             "message": (
-                f"{action_text} {title}, due {due_label}{due_time_note}, {estimate_note}. "
+                f"{action_text} {escape(title)}, due {due_label}{due_time_note}, {estimate_note}. "
                 f"{schedule['message']}"
             ),
         }
@@ -846,6 +1062,18 @@ class PlannerIntegration:
                     "Saved sleep and availability settings were respected."
                 ),
             }
+        if schedule.get("triage"):
+            return {
+                "saved": False,
+                "triage": True,
+                "options": schedule.get("options", []),
+                "request": schedule.get("request"),
+                "summary": schedule.get("summary", ""),
+                "message": (
+                    f"{action_note}. Not all assignments fit the current profile, "
+                    "so the calendar was left unchanged. Verified alternatives are ready to review."
+                ),
+            }
         return {
             "saved": False,
             "message": f"{action_note}. {schedule['message']}",
@@ -897,6 +1125,9 @@ class PlannerIntegration:
                 "message": "Save your availability in the Planner panel before generating study blocks.",
             }
 
+        # A new solve supersedes any previously applied deferral selection.
+        self._save_deferred_task_ids(set())
+
         today = datetime.now(self.timezone).date()
         max_end = today + timedelta(days=59)
         if through is not None and through > max_end:
@@ -916,6 +1147,7 @@ class PlannerIntegration:
                 datetime.combine(today, time.min, self.timezone),
                 datetime.combine(last_day + timedelta(days=1), time.min, self.timezone),
             )
+            request = self._include_calendar_commitments(request)
             result = self.backend.replan(request)
         except (
             BoardStorageError, PlannerIntegrationError, PlannerStorageError,
@@ -985,13 +1217,53 @@ class PlannerIntegration:
         return {
             "saved": False,
             "message": (
-                "The quick planner could not place all assignments, and the bounded fallback "
-                "ran out before verifying a plan or alternative. The calendar was not changed. "
-                "Try adding availability, extending the date range, or lowering effort estimates."
+                "The solver reached its search limit before finding a verified schedule or "
+                "alternative. The calendar was left unchanged. Adjust availability, deadlines, "
+                "or effort estimates, then try replanning."
                 if result.outcome.triage_search_incomplete
                 else "The solver could not find a verified plan. Review availability and deadlines."
             ),
         }
+
+    def _include_calendar_commitments(self, request: ScheduleRequest) -> ScheduleRequest:
+        """Treat fixed commitments displayed on Calendar as solver constraints."""
+        board_store = self.backend.board_store
+        if board_store is None:
+            return request
+
+        def local_time(value: datetime) -> datetime:
+            return (
+                value.replace(tzinfo=self.timezone)
+                if value.tzinfo is None
+                else value.astimezone(self.timezone)
+            )
+
+        commitments = list(request.commitments)
+        keys = {
+            (
+                item.label.strip().casefold(),
+                local_time(item.start),
+                local_time(item.end),
+            )
+            for item in commitments
+        }
+        for event in board_store.load_events():
+            if event.get("type") != "Commitment":
+                continue
+            try:
+                label = str(event.get("title", "")).strip()
+                start = local_time(datetime.fromisoformat(event["start"]))
+                end = local_time(datetime.fromisoformat(event["end"]))
+                commitment = FixedCommitment(label=label, start=start, end=end)
+            except (KeyError, TypeError, ValueError):
+                continue
+            key = (label.casefold(), start, end)
+            if key not in keys:
+                commitments.append(commitment)
+                keys.add(key)
+        if len(commitments) == len(request.commitments):
+            return request
+        return request.model_copy(update={"commitments": commitments})
 
     def _make_request(
         self,
@@ -1020,10 +1292,12 @@ class PlannerIntegration:
         saved = self.planner_store.load_inputs(self.profile_id)
         if not saved.tasks:
             raise PlannerIntegrationError("Import at least one syllabus or Canvas task first.")
-        return self.backend.schedule_request(
-            self.profile_id,
-            datetime.combine(first, time.min, self.timezone),
-            datetime.combine(last + timedelta(days=1), time.min, self.timezone),
+        return self._include_calendar_commitments(
+            self.backend.schedule_request(
+                self.profile_id,
+                datetime.combine(first, time.min, self.timezone),
+                datetime.combine(last + timedelta(days=1), time.min, self.timezone),
+            )
         )
 
     @staticmethod
@@ -1033,7 +1307,7 @@ class PlannerIntegration:
         deferred_text = ", ".join(deferred) if deferred else "none"
         return (
             f"Option {option.rank}: defer {deferred_text} "
-            f"(grade-weight cost {option.lost_grade_weight:g})"
+            f"(grade weight deferred: {option.lost_grade_weight:g} percentage points)"
         )
 
     def replan(
@@ -1086,7 +1360,7 @@ class PlannerIntegration:
             return {
                 "saved": False,
                 "message": (
-                    f"All tasks do not fit this profile and date range. The board was not changed. "
+                    f"Not all tasks fit this profile and date range. The board was not changed. "
                     f"The solver found {len(option_rows)} ranked alternatives.{limit_note}"
                 ),
                 "options": option_rows,
@@ -1098,9 +1372,9 @@ class PlannerIntegration:
         return {
             "saved": False,
             "message": (
-                "The quick planner could not place all assignments, and the bounded fallback "
-                "ran out before verifying a schedule or alternative. The board was not changed. "
-                "Try adding availability, extending the date range, or lowering effort estimates."
+                "The solver reached its search limit before finding a verified schedule or "
+                "alternative. The board was not changed. Adjust availability, deadlines, or "
+                "effort estimates, then try replanning."
                 if result.outcome.triage_search_incomplete
                 else "The solver could not produce a verified schedule or a feasible triage option. "
                 "The board was not changed. Review deadlines, estimates, and availability."
@@ -1140,6 +1414,7 @@ class PlannerIntegration:
         result = apply_triage_option(self.backend.board_store, current, option)
         if not result.saved or result.verification is None or not result.verification.is_valid:
             raise ReplanningError("The selected option was not saved because verification failed.")
+        self._save_deferred_task_ids(set(option.deferred_task_ids))
         return (
             f"Applied verified option {option.rank} with "
             f"{len(option.selected_task_ids)} scheduled tasks. The local board is updated."
@@ -1156,6 +1431,7 @@ class PlannerIntegration:
                 original.planning_start,
                 original.planning_end,
             )
+            current = self._include_calendar_commitments(current)
         except (PlannerStorageError, TypeError, ValueError) as exc:
             raise PlannerIntegrationError(
                 f"Could not validate the saved alternative: {exc}"
@@ -1173,6 +1449,7 @@ class PlannerIntegration:
             raise ReplanningError(
                 "The selected option was not saved because verification failed."
             )
+        self._save_deferred_task_ids(set(option.deferred_task_ids))
         return (
             f"Applied verified option {option.rank} with "
             f"{len(option.selected_task_ids)} scheduled tasks. The local board is updated."

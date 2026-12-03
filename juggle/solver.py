@@ -544,7 +544,15 @@ def solve_with_triage(
         )
 
     candidates: set[frozenset[str]] = set()
+    ordered_tasks = sorted(tasks, key=lambda task: (grade_cost(task), task.task_id))
     prefix_drops: list[frozenset[str]] = []
+    for count in range(1, len(tasks)):
+        prefix = frozenset(
+            task.task_id for task in ordered_tasks[:count]
+        )
+        candidates.add(prefix)
+        prefix_drops.append(prefix)
+
     if len(tasks) <= 12:
         for count in range(1, len(tasks)):
             candidates.update(
@@ -552,18 +560,13 @@ def solve_with_triage(
                 for group in combinations(tasks, count)
             )
     else:
-        ordered = sorted(tasks, key=lambda task: (grade_cost(task), task.task_id))
         for task in tasks:
             candidates.add(frozenset({task.task_id}))
-        for count in range(1, len(tasks)):
-            prefix = frozenset(task.task_id for task in ordered[:count])
-            candidates.add(prefix)
-            prefix_drops.append(prefix)
         for count in (2, 3):
             if count < len(tasks):
                 candidates.update(
                     frozenset(task.task_id for task in group)
-                    for group in combinations(ordered[:16], count)
+                    for group in combinations(ordered_tasks[:16], count)
                 )
 
     ranked_drops = sorted(
@@ -575,12 +578,10 @@ def solve_with_triage(
         ),
     )
 
-    if prefix_drops:
-        # For larger boards, try progressively deferring the lowest-cost work
-        # before spending the time budget on many equally ranked combinations.
-        ordered_candidates = list(dict.fromkeys([*prefix_drops, *ranked_drops]))
-    else:
-        ordered_candidates = ranked_drops
+    # Prefixes cover increasing deferral sizes even when the full subset list
+    # is truncated, so a heavily overloaded board can still find a feasible
+    # reduced workload within the bounded checks.
+    ordered_candidates = list(dict.fromkeys([*prefix_drops, *ranked_drops]))
     limited_candidates = ordered_candidates[:max_subset_checks]
     if len(ranked_drops) > len(limited_candidates) or len(tasks) > 12:
         search_incomplete = True
@@ -604,15 +605,29 @@ def solve_with_triage(
             fallback_candidates.append((dropped, reduced_request))
 
     if len(quick_plans) < max_options:
-        fallback_limit = max(1, min(4, max_subset_checks // 8))
+        fallback_limit = max(1, min(8, max(4, max_options * 2), max_subset_checks))
         if len(fallback_candidates) > fallback_limit:
             search_incomplete = True
-        fallback_candidates.sort(
-            key=lambda item: (
-                sum(grade_cost(task) for task in tasks if task.task_id in item[0]),
-                len(item[0]),
-                tuple(sorted(item[0])),
+
+        task_by_id = {task.task_id: task for task in tasks}
+
+        def fallback_priority(item):
+            dropped = item[0]
+            dropped_tasks = [task_by_id[task_id] for task_id in dropped]
+            lost_cost = sum(grade_cost(task) for task in dropped_tasks)
+            effort_relieved = sum(
+                task.planning_effort_minutes for task in dropped_tasks
             )
+            return (
+                lost_cost / max(effort_relieved, 1),
+                lost_cost,
+                -effort_relieved,
+                len(dropped),
+                tuple(sorted(dropped)),
+            )
+
+        fallback_candidates.sort(
+            key=fallback_priority
         )
         for dropped, reduced_request in fallback_candidates[:fallback_limit]:
             remaining = deadline - monotonic()
@@ -623,7 +638,10 @@ def solve_with_triage(
                 plan = solve_schedule(
                     reduced_request,
                     max_time_seconds=min(max_time_seconds, remaining),
-                    previous_plan=previous_plan,
+                    # Triage needs a feasible preview quickly; skip spending
+                    # the small fallback budget optimizing movement from the
+                    # old schedule. The verifier still checks every result.
+                    previous_plan=None,
                 )
             except InfeasibleScheduleError:
                 continue

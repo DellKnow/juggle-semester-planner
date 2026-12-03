@@ -68,6 +68,13 @@
     white-space: nowrap;
 }
 
+#juggle-sidebar button[aria-current="page"] {
+    border-color: rgba(99, 102, 241, .7);
+    background: linear-gradient(120deg, rgba(99, 102, 241, .16), rgba(99, 102, 241, .08));
+    color: #1e9a89 !important;
+    box-shadow: inset 3px 0 #6366f1;
+}
+
 #main-panel h2,
 #chat-panel h2 {
     margin: .1rem 0 .65rem;
@@ -361,12 +368,17 @@
 }
 
 #calendar-status {
-    min-height: 1.8rem;
+    min-height: 0;
     margin: .55rem 0;
     padding: .45rem .7rem;
     border: 1px solid var(--border-color-primary, rgba(148, 163, 184, .2));
     border-radius: 10px;
     background: var(--block-background-fill, rgba(255, 255, 255, .035));
+}
+
+#calendar-status[hidden],
+#triage-summary[hidden] {
+    display: none !important;
 }
 
 #calendar-status p {
@@ -380,11 +392,19 @@
     background: rgba(245, 158, 11, .08);
 }
 
+#apply-selected-alternative button,
+#triage-summary + button {
+    min-height: 42px;
+    background: linear-gradient(135deg, #4f46e5, #6366f1);
+    color: #fff;
+    box-shadow: 0 4px 12px rgba(79, 70, 229, .2);
+}
+
 #event-details-title {
     margin-top: .8rem;
 }
 
-#assignment-action-card {
+.assignment-action-card:not(.assignment-action-card .assignment-action-card) {
     margin: .35rem 0 .55rem;
     padding: 1rem;
     border: 1px solid rgba(99, 102, 241, .34);
@@ -396,12 +416,64 @@
     );
 }
 
-#assignment-action-title h3 {
+.remove-assignment-confirm {
+    margin-top: .8rem;
+    padding: .9rem;
+    border: 1px solid rgba(239, 68, 68, .35);
+    border-radius: 12px;
+    background: rgba(239, 68, 68, .07);
+}
+
+.remove-assignment-confirm p {
+    margin: 0 0 .5rem;
+}
+
+.remove-assignment-confirm button {
+    min-height: 40px;
+}
+
+#assignments-table-wrap {
+    width: 100%;
+    min-width: 0;
+    overflow-x: auto;
+}
+
+#assignments-table-wrap .table-wrap {
+    width: 100%;
+    overflow-x: auto;
+}
+
+#assignments-table-wrap table {
+    width: 100% !important;
+    table-layout: fixed;
+}
+
+#assignments-table-wrap th,
+#assignments-table-wrap td {
+    padding: .38rem .3rem !important;
+    font-size: .82rem;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+    word-break: normal;
+}
+
+#assignments-table-wrap th:nth-child(1),
+#assignments-table-wrap td:nth-child(1) { width: 32%; }
+#assignments-table-wrap th:nth-child(2),
+#assignments-table-wrap td:nth-child(2) { width: 20%; }
+#assignments-table-wrap th:nth-child(3),
+#assignments-table-wrap td:nth-child(3) { width: 20%; }
+#assignments-table-wrap th:nth-child(4),
+#assignments-table-wrap td:nth-child(4) { width: 13%; }
+#assignments-table-wrap th:nth-child(5),
+#assignments-table-wrap td:nth-child(5) { width: 15%; }
+
+.assignment-action-title h3 {
     margin: 0;
     font-size: 1.05rem;
 }
 
-#assignment-action-card p {
+.assignment-action-card p {
     color: var(--body-text-color-subdued, #64748b);
     line-height: 1.5;
 }
@@ -421,7 +493,7 @@
     min-height: 42px;
 }
 
-#completion-feedback {
+.completion-feedback:not(.completion-feedback .completion-feedback) {
     margin-top: .75rem;
     padding: 1rem;
     border: 1px solid rgba(99, 102, 241, .35);
@@ -433,12 +505,12 @@
     );
 }
 
-#completion-feedback h3,
-#completion-feedback p {
+.completion-feedback h3,
+.completion-feedback p {
     margin-top: .2rem;
 }
 
-#completion-feedback p {
+.completion-feedback p {
     color: var(--body-text-color-subdued, #64748b);
 }
 

@@ -3,6 +3,7 @@
 from datetime import datetime
 from html import escape
 import json
+from math import isfinite
 from pathlib import Path
 import secrets
 
@@ -41,6 +42,23 @@ def completion_text(event, events=None):
     if event["actual_minutes"] is None:
         return "Completed."
     return f"Completed in {event['actual_minutes']} minutes."
+
+
+def _parse_actual_minutes(value, *, required: bool = False) -> int | None:
+    """Parse a free-form minute field so Gradio cannot preempt app validation."""
+    if value is None or (isinstance(value, str) and not value.strip()):
+        if required:
+            raise ValueError("Enter the total actual minutes, or choose Skip.")
+        return None
+    if isinstance(value, bool):
+        raise ValueError("Enter a positive whole number of minutes.")
+    try:
+        numeric = float(value)
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError("Enter a positive whole number of minutes.") from None
+    if not isfinite(numeric) or not numeric.is_integer() or not 0 < numeric <= 100_000:
+        raise ValueError("Enter a positive whole number of minutes, up to 100,000.")
+    return int(numeric)
 
 
 def create_app() -> gr.Blocks:
@@ -97,7 +115,7 @@ def create_app() -> gr.Blocks:
                 nav_settings = gr.Button("Settings", elem_id="nav-settings")
 
             with gr.Column(scale=7, min_width=480, elem_id="main-panel"):
-                with gr.Group(elem_id="calendar-page") as calendar_page:
+                with gr.Group(elem_classes="calendar-workspace-page") as calendar_page:
                     with gr.Row():
                         gr.Markdown("## ▦ Calendar", scale=2, elem_id="calendar-title")
                         view = gr.Dropdown(
@@ -126,10 +144,17 @@ def create_app() -> gr.Blocks:
                         interactive=False, visible=False,
                     )
                     apply_triage_button = gr.Button(
-                        "Apply selected alternative", interactive=False, visible=False
+                        "Apply selected alternative", variant="primary",
+                        interactive=False, visible=False,
+                        elem_id="apply-selected-alternative",
                     )
                     calendar = gr.HTML(
-                        value=render_calendar,
+                        value=lambda items, day, mode: render_calendar(
+                            items,
+                            day,
+                            mode,
+                            today=datetime.now(planner_controller.timezone).date(),
+                        ),
                         inputs=[events, selected_date, view],
                         css_template=(UI_DIR / "calendar.css").read_text(encoding="utf-8"),
                         js_on_load=(UI_DIR / "calendar.js").read_text(encoding="utf-8"),
@@ -148,17 +173,19 @@ def create_app() -> gr.Blocks:
                                 end = gr.Textbox(label="End (YYYY-MM-DD HH:MM)")
                             completion = gr.Markdown()
                             with gr.Row():
-                                actual_minutes = gr.Number(
-                                    label="Actual minutes (optional)", minimum=1, precision=0
+                                actual_minutes = gr.Textbox(
+                                    label="Actual minutes (optional)",
+                                    placeholder="Leave blank if unknown",
                                 )
                                 save = gr.Button("Save", variant="primary")
                                 complete = gr.Button("Mark complete")
                                 delete = gr.Button("Delete", variant="stop")
                         with gr.Group(
-                            visible=False, elem_id="assignment-action-card"
+                            visible=False,
+                            elem_classes="assignment-action-card",
                         ) as assignment_action_controls:
                             assignment_action_title = gr.Markdown(
-                                elem_id="assignment-action-title"
+                                elem_classes="assignment-action-title",
                             )
                             gr.Markdown(
                                 "Mark complete when you finish; Juggle will ask how long it took. Remove deletes the assignment and its study blocks."
@@ -172,16 +199,30 @@ def create_app() -> gr.Blocks:
                                     "× Remove", variant="stop",
                                     visible=False, elem_id="remove-calendar-assignment",
                                 )
+                            with gr.Group(
+                                visible=False, elem_classes="remove-assignment-confirm"
+                            ) as remove_assignment_confirmation:
+                                remove_assignment_confirmation_text = gr.Markdown()
+                                with gr.Row():
+                                    cancel_remove_assignment_button = gr.Button("Keep assignment")
+                                    confirm_remove_assignment_button = gr.Button(
+                                        "Remove assignment", variant="stop"
+                                    )
                         assignment_action_status = gr.Markdown()
-                        with gr.Group(visible=False, elem_id="completion-feedback") as completion_feedback:
+                        with gr.Group(
+                            visible=False,
+                            elem_classes="completion-feedback",
+                        ) as completion_feedback:
                             gr.Markdown("### Help improve future time estimates")
                             gr.Markdown(
                                 "How many minutes did this assignment take in total? Your answer updates your effort calibration."
                             )
                             with gr.Row(equal_height=True):
-                                completion_actual_minutes = gr.Number(
-                                    label="Total time (minutes)", minimum=1,
-                                    precision=0, scale=2,
+                                completion_actual_minutes = gr.Textbox(
+                                    label="Total time (minutes)",
+                                    placeholder="e.g. 90",
+                                    scale=2,
+                                    elem_classes="completion-actual-minutes",
                                 )
                                 save_completion_effort_button = gr.Button(
                                     "Save time", variant="primary", scale=1,
@@ -199,17 +240,19 @@ def create_app() -> gr.Blocks:
                         "to choose study times. Use **Schedule on calendar** to create verified "
                         "study blocks from these assignments."
                     )
-                    planner_tasks_table = gr.Dataframe(
-                        headers=[
-                            "Assignment", "Due date (YYYY-MM-DD)", "Due time (HH:MM 24-hour)",
-                            "Effort (min)", "Time assumed",
-                        ],
-                        datatype=["str", "str", "str", "number", "str"],
-                        value=planner_controller.task_rows(),
-                        interactive=True,
-                        type="array",
-                        label="Saved assignments",
-                    )
+                    with gr.Group(elem_id="assignments-table-wrap"):
+                        planner_tasks_table = gr.Dataframe(
+                            headers=[
+                                "Assignment", "Due date", "Due time",
+                                "Effort (min)", "Time assumed",
+                            ],
+                            datatype=["str", "str", "str", "number", "str"],
+                            value=planner_controller.task_rows(),
+                            interactive=True,
+                            type="array",
+                            label="Saved assignments",
+                        )
+                    gr.Markdown("Dates use YYYY-MM-DD; times use 24-hour HH:MM.")
                     with gr.Row():
                         refresh_tasks_button = gr.Button("Reload assignments")
                         save_tasks_button = gr.Button("Save changes", variant="primary")
@@ -383,14 +426,21 @@ def create_app() -> gr.Blocks:
                     gr.Markdown(
                         "- `add HW10 due Friday` — add a deadline and schedule study time\n"
                         "- `replan` — rebuild the schedule\n"
+                        "- `reset the scheduler` — regenerate it from saved assignments and availability\n"
                         "- `mark HW10 done` — complete its study blocks\n"
+                        "- `remove all assignments` — review and confirm bulk removal\n"
+                        "- `remove all classes` — review and confirm class events to remove\n"
+                        "- `remove busy time 11:00-13:00` — remove a saved busy block\n"
+                        "- `remove work from 16:00-19:00` — remove a named commitment\n"
                         "- `where do I set availability?` — find a Juggle setting\n"
                         "- `how do I import a syllabus?` — get UI help\n\n"
                         "Chat text and recent schedule details go to OpenAI; Canvas tokens stay local."
                     )
                 with gr.Group(visible=False) as confirmation_group:
-                    gr.Markdown("Review the proposed calendar change:")
-                    confirmation_preview = gr.JSON(label="Proposed change")
+                    gr.Markdown("Review the proposed change:")
+                    confirmation_preview = gr.Textbox(
+                        label="What will happen", lines=5, interactive=False
+                    )
                     with gr.Row():
                         confirm_button = gr.Button("Confirm", variant="primary")
                         cancel_button = gr.Button("Cancel")
@@ -412,9 +462,10 @@ def create_app() -> gr.Blocks:
                 assignment_due_time_input = gr.Textbox(
                     label="Due time (optional)", placeholder="HH:MM; defaults to 23:59", scale=2
                 )
-                assignment_effort_input = gr.Number(
-                    label="Effort in minutes (optional; defaults to 90)", value=None,
-                    minimum=1, precision=0, scale=2,
+                assignment_effort_input = gr.Textbox(
+                    label="Effort in minutes (optional; defaults to 90)",
+                    placeholder="e.g. 90",
+                    scale=2,
                 )
             assignment_add_status = gr.Markdown()
             with gr.Row():
@@ -485,7 +536,9 @@ def create_app() -> gr.Blocks:
                 f"### {escape(event['title'])}",
                 event["title"],
                 event["start"].replace("T", " "), event["end"].replace("T", " "),
-                event["type"], event["actual_minutes"], completion_text(event, event_list),
+                event["type"],
+                str(event["actual_minutes"]) if event["actual_minutes"] is not None else "",
+                completion_text(event, event_list),
                 gr.update(visible=not task_id),
                 gr.update(
                     visible=event["type"] == "Study"
@@ -524,20 +577,67 @@ def create_app() -> gr.Blocks:
                         "Enter the deadline time as 24-hour HH:MM, such as 20:30."
                     ) from None
                 due_at = datetime.combine(due_date, due_clock).strftime("%Y-%m-%d %H:%M")
+                raw_effort = (
+                    "" if effort_minutes is None else str(effort_minutes).strip()
+                )
+                if raw_effort:
+                    try:
+                        numeric_effort = float(raw_effort)
+                    except (TypeError, ValueError, OverflowError):
+                        raise PlannerIntegrationError(
+                            "Effort must be a positive whole number of minutes, up to 10,000."
+                        ) from None
+                    if (
+                        not isfinite(numeric_effort)
+                        or not numeric_effort.is_integer()
+                        or not 0 < numeric_effort <= 10_000
+                    ):
+                        raise PlannerIntegrationError(
+                            "Effort must be a positive whole number of minutes, up to 10,000."
+                        )
+                    effort_value = int(numeric_effort)
+                else:
+                    effort_value = 90
                 result = planner_controller.add_assignment_and_replan(
                     title=name,
                     due_at=due_at,
-                    effort_minutes=effort_minutes,
+                    effort_minutes=effort_value,
                     due_time_assumed=time_assumed,
                 )
                 updated_events = board_store.load_events()
-                message = (
-                    "Assignment is in Assignments and scheduled on Calendar. "
-                    if result["saved"]
-                    else "Assignment is in Assignments, but Calendar was not updated. "
-                ) + result["message"]
+                if result.get("triage") and result.get("options"):
+                    rows = result["options"]
+                    labels = [row["label"] for row in rows]
+                    triage_ui = (
+                        rows,
+                        {"_saved_profile_request": result.get("request")},
+                        gr.update(
+                            choices=labels, value=labels[0] if labels else None,
+                            interactive=bool(labels), visible=bool(labels),
+                        ),
+                        result.get("summary", ""),
+                        gr.update(interactive=bool(labels), visible=bool(labels)),
+                    )
+                    page = "calendar"
+                    message = (
+                        "Assignment saved in Assignments. The current calendar was left "
+                        "unchanged; verified alternatives are shown above the calendar. "
+                        + result["message"]
+                    )
+                else:
+                    triage_ui = (
+                        [], None,
+                        gr.update(choices=[], value=None, interactive=False, visible=False),
+                        "", gr.update(interactive=False, visible=False),
+                    )
+                    page = "calendar" if result["saved"] else "assignments"
+                    message = (
+                        "Assignment is in Assignments and scheduled on Calendar. "
+                        if result["saved"]
+                        else "Assignment is in Assignments, but Calendar was not updated. "
+                    ) + result["message"]
                 return (
-                    "", "", "", None,
+                    "", "", "", "",
                     planner_controller.task_rows(),
                     planner_controller.task_snapshot(),
                     gr.update(choices=planner_controller.task_choices(), value=[]),
@@ -546,7 +646,8 @@ def create_app() -> gr.Blocks:
                     message,
                     message,
                     gr.update(visible=False),
-                    *navigate("calendar" if result["saved"] else "assignments"),
+                    *triage_ui,
+                    *navigate(page),
                 )
             except (PlannerIntegrationError, PlannerStorageError, BoardStorageError, ValueError) as exc:
                 return (
@@ -554,6 +655,7 @@ def create_app() -> gr.Blocks:
                     gr.update(), gr.update(), gr.update(), gr.update(),
                     f"**Assignment was not added:** {escape(str(exc))}",
                     gr.update(), gr.update(), gr.update(),
+                    *(gr.update() for _ in range(5)),
                     *(gr.update() for _ in page_groups),
                 )
             except Exception:
@@ -562,6 +664,7 @@ def create_app() -> gr.Blocks:
                     gr.update(), gr.update(), gr.update(), gr.update(),
                     "**Assignment was not added:** unexpected error.",
                     gr.update(), gr.update(), gr.update(),
+                    *(gr.update() for _ in range(5)),
                     *(gr.update() for _ in page_groups),
                 )
 
@@ -590,21 +693,38 @@ def create_app() -> gr.Blocks:
         def delete_event(event_list, event_id):
             try:
                 expected = get_event(event_list, event_id)
-                updated, _ = board_store.mutate(
-                    lambda current: (board_delete(current, event_id), None), expected
-                )
-            except (ValueError, BoardStorageError) as exc:
+                if expected["type"] == "Commitment":
+                    current = board_store.load_events()
+                    if get_event(current, event_id) != expected:
+                        raise ValueError(
+                            "The calendar item changed. Refresh and try again."
+                        )
+                    result = planner_controller.remove_commitment(event_id)
+                    updated = board_store.load_events()
+                    message = result["message"]
+                else:
+                    updated, _ = board_store.mutate(
+                        lambda current: (board_delete(current, event_id), None), expected
+                    )
+                    message = "Event removed from the local board."
+            except (
+                ValueError, BoardStorageError, PlannerStorageError,
+                PlannerIntegrationError,
+            ) as exc:
                 return event_list, event_id, gr.update(), f"**Could not delete:** {exc}"
             return (
                 updated, None, gr.update(visible=False),
-                "Event removed from the local board.",
+                message,
             )
 
         def mark_complete(event_list, event_id, minutes):
             try:
+                actual_minutes_value = _parse_actual_minutes(minutes)
                 expected = get_event(event_list, event_id)
                 updated, _ = board_store.mutate(
-                    lambda current: (board_mark_done(current, event_id, minutes), None),
+                    lambda current: (
+                        board_mark_done(current, event_id, actual_minutes_value), None
+                    ),
                     expected,
                 )
             except (ValueError, BoardStorageError) as exc:
@@ -655,7 +775,7 @@ def create_app() -> gr.Blocks:
                     else "This assignment was already marked done."
                 )
                 return (
-                    updated, *show_event(selected_after, updated, note)[:-1], note,
+                    updated, *show_event(selected_after, updated)[:-1], note,
                 )
             except (ValueError, BoardStorageError) as exc:
                 return (
@@ -696,12 +816,8 @@ def create_app() -> gr.Blocks:
 
         def save_assignment_effort(event_list, task_id, event_id, minutes):
             try:
-                if isinstance(minutes, bool) or minutes is None:
-                    raise ValueError("Enter the total actual minutes, or choose Skip.")
-                numeric = float(minutes)
-                if not numeric.is_integer() or numeric <= 0 or numeric > 100_000:
-                    raise ValueError("Enter a positive whole number of minutes.")
-                board_store.save_assignment_effort(task_id, int(numeric))
+                numeric = _parse_actual_minutes(minutes, required=True)
+                board_store.save_assignment_effort(task_id, numeric)
                 updated = board_store.load_events()
                 selected = next((item for item in updated if item["id"] == event_id), None)
                 if selected is None:
@@ -709,7 +825,7 @@ def create_app() -> gr.Blocks:
                         item for item in updated if item.get("task_id") == task_id
                     )
                 note = (
-                    f"Saved {int(numeric)} actual minutes. Juggle will use this to improve "
+                    f"Saved {numeric} actual minutes. Juggle will use this to improve "
                     "future effort estimates."
                 )
                 detail_values = show_event(selected, updated, note)
@@ -1005,6 +1121,17 @@ def create_app() -> gr.Blocks:
                 return remove_saved_assignment([], event_list, event_id)
             return remove_saved_assignment([task_id], event_list, event_id)
 
+        def request_remove_calendar_assignment(event_list, event_id):
+            try:
+                selected = get_event(event_list, event_id)
+            except ValueError:
+                return "Select an assignment before removing it.", gr.update(visible=False)
+            title_text = escape(selected.get("title", "this assignment"))
+            return (
+                f"Remove **{title_text}** and all of its scheduled study blocks?",
+                gr.update(visible=True),
+            )
+
         def import_syllabus_pdf(file_path, progress=gr.Progress(track_tqdm=True)):
             if not file_path:
                 message = "Choose a syllabus file first."
@@ -1249,19 +1376,134 @@ def create_app() -> gr.Blocks:
         def display_chat_result(result):
             output = result.message
             if result.data and result.status in ("read_only", "needs_clarification"):
-                allowed = {"title", "start", "end", "type", "completed", "actual_minutes"}
-                def safe_data(value):
-                    if isinstance(value, list):
-                        return [safe_data(item) for item in value]
-                    if isinstance(value, dict):
-                        if "title" in value:
-                            return {key: value[key] for key in allowed if key in value}
-                        return {key: safe_data(item) for key, item in value.items()}
-                    return value
-                output += "\n\n```json\n" + json.dumps(
-                    safe_data(result.data), indent=2, ensure_ascii=False
-                ).replace("`", "\\u0060") + "\n```"
+                def readable_time(value):
+                    try:
+                        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+                        if parsed.tzinfo is not None:
+                            parsed = parsed.astimezone(planner_controller.timezone)
+                        return parsed.strftime("%a %b %d, %I:%M %p").replace(" 0", " ")
+                    except (TypeError, ValueError):
+                        return "time unavailable"
+
+                def event_line(event):
+                    if not isinstance(event, dict):
+                        return None
+                    title_text = escape(" ".join(str(event.get("title", "Calendar item")).split()))
+                    start_text = readable_time(event.get("start"))
+                    end_text = readable_time(event.get("end"))
+                    kind = escape(str(event.get("type", "Calendar item")))
+                    state = " · completed" if event.get("completed") else ""
+                    return f"- **{title_text}** — {start_text} to {end_text} · {kind}{state}"
+
+                data = result.data
+                events_to_show = data.get("events") if isinstance(data, dict) else None
+                if isinstance(events_to_show, list):
+                    if events_to_show:
+                        lines = [line for item in events_to_show if (line := event_line(item))]
+                        output += "\n\n" + "\n".join(lines)
+                    else:
+                        output += "\n\nNo calendar items were found in that time range."
+                    if data.get("truncated"):
+                        output += "\n\nShowing the first 100 items."
+                else:
+                    candidates = data.get("candidates") if isinstance(data, dict) else None
+                    conflicts = data.get("conflicts") if isinstance(data, dict) else None
+                    items = candidates if isinstance(candidates, list) else conflicts
+                    if isinstance(items, list) and items:
+                        output += "\n\n" + "\n".join(
+                            line for item in items if (line := event_line(item))
+                        )
             return output
+
+        def confirmation_summary(data):
+            """Turn the internal confirmation payload into a readable user preview."""
+            if not isinstance(data, dict):
+                return "Review this change, then confirm or cancel."
+
+            def clean(value):
+                return " ".join(str(value or "").split())[:180]
+
+            if data.get("action") == "remove_all_assignments":
+                count = data.get("count", 0)
+                try:
+                    count = max(0, int(count))
+                except (TypeError, ValueError):
+                    count = 0
+                names = data.get("assignments", [])
+                lines = [
+                    f"Remove {count} saved assignment(s) and their scheduled study blocks?"
+                ]
+                if isinstance(names, list) and names:
+                    lines.extend(["", "Assignments:"])
+                    lines.extend(f"• {clean(name)}" for name in names[:30] if clean(name))
+                    if len(names) > 30:
+                        lines.append(f"• …and {len(names) - 30} more")
+                return "\n".join(lines)
+
+            if data.get("action") == "remove_class_events":
+                count = data.get("count", 0)
+                try:
+                    count = max(0, int(count))
+                except (TypeError, ValueError):
+                    count = 0
+                classes = data.get("classes", [])
+                lines = [f"Remove {count} class event(s) from Calendar?"]
+                if isinstance(classes, list) and classes:
+                    lines.extend(["", "Class events:"])
+                    for item in classes[:30]:
+                        if not isinstance(item, dict):
+                            continue
+                        title = clean(item.get("title"))
+                        start = clean(item.get("start"))
+                        end = clean(item.get("end"))
+                        time_range = f" - {start} to {end}" if start and end else ""
+                        if title:
+                            lines.append(f"- {title}{time_range}")
+                    if len(classes) > 30:
+                        lines.append(f"- and {len(classes) - 30} more")
+                return "\n".join(lines)
+
+            before = data.get("before") if isinstance(data.get("before"), dict) else None
+            after = data.get("after") if isinstance(data.get("after"), dict) else None
+            action_labels = {
+                "add": "Add calendar item",
+                "edit": "Update calendar item",
+                "move": "Move calendar item",
+                "delete": "Remove calendar item",
+                "mark_done": "Mark assignment complete",
+                "mark_pending": "Mark assignment incomplete",
+            }
+            lines = [action_labels.get(data.get("action"), "Apply this calendar change")]
+            old_title = clean(before.get("title")) if before else ""
+            new_title = clean(after.get("title")) if after else ""
+            title = new_title or old_title
+            if title:
+                if old_title and new_title and old_title != new_title:
+                    lines.append(f"Title: {old_title} → {new_title}")
+                else:
+                    lines.append(f"Assignment/event: {title}")
+            if before and after:
+                if before.get("start") and before.get("end"):
+                    lines.append(
+                        f"Current time: {clean(before['start'])} to {clean(before['end'])}"
+                    )
+                if after.get("start") and after.get("end"):
+                    lines.append(
+                        f"New time: {clean(after['start'])} to {clean(after['end'])}"
+                    )
+            elif after and after.get("start") and after.get("end"):
+                lines.append(f"Time: {clean(after['start'])} to {clean(after['end'])}")
+            elif before and before.get("start") and before.get("end"):
+                lines.append(
+                    f"Scheduled time: {clean(before['start'])} to {clean(before['end'])}"
+                )
+            event_type = (after or before or {}).get("type")
+            if event_type:
+                lines.append(f"Type: {clean(event_type)}")
+            completed = (after or {}).get("completed")
+            if completed is not None:
+                lines.append(f"Status: {'complete' if completed else 'not complete'}")
+            return "\n".join(lines)
 
         def unchanged_chat_planner_ui():
             return (
@@ -1366,7 +1608,7 @@ def create_app() -> gr.Blocks:
                 submitted + [{"role": "assistant", "content": assistant_text}],
                 gr.update(value="", interactive=True),
                 token,
-                result.data if token else None,
+                confirmation_summary(result.data) if token else "",
                 gr.update(visible=bool(token)),
                 new_events,
                 "",
@@ -1415,7 +1657,7 @@ def create_app() -> gr.Blocks:
                 raise gr.Error(
                     "That event no longer exists. Please select another event."
                 ) from exc
-            return show_event(event, event_list)
+            return (*show_event(event, event_list), gr.update(visible=True))
 
         def sync_selected_after_chat(event_list, event_id):
             if not event_id:
@@ -1423,6 +1665,7 @@ def create_app() -> gr.Blocks:
                     None,
                     gr.update(visible=False),
                     selected_item_context_text(event_list, None),
+                    gr.update(visible=True),
                 )
             try:
                 selected = get_event(event_list or [], event_id)
@@ -1431,11 +1674,13 @@ def create_app() -> gr.Blocks:
                     None,
                     gr.update(visible=False),
                     selected_item_context_text(event_list, None),
+                    gr.update(visible=True),
                 )
             return (
                 event_id,
                 gr.update(visible=True),
                 selected_item_context_text(event_list, event_id),
+                gr.update(visible=True),
             )
 
         nav_calendar.click(lambda: navigate("calendar"), outputs=page_groups)
@@ -1474,8 +1719,8 @@ def create_app() -> gr.Blocks:
             ],
         )
         clear_selected_button.click(
-            lambda: (None, gr.update(visible=False), ""),
-            outputs=[selected_event, details, status],
+            lambda: (None, gr.update(visible=False), "", gr.update(visible=True)),
+            outputs=[selected_event, details, status, clear_selected_button],
         ).then(
             selected_item_context_text,
             inputs=[events, selected_event],
@@ -1555,6 +1800,15 @@ def create_app() -> gr.Blocks:
             ],
         )
         remove_calendar_assignment_button.click(
+            request_remove_calendar_assignment,
+            inputs=[events, selected_event],
+            outputs=[remove_assignment_confirmation_text, remove_assignment_confirmation],
+        )
+        cancel_remove_assignment_button.click(
+            lambda: (gr.update(visible=False), ""),
+            outputs=[remove_assignment_confirmation, remove_assignment_confirmation_text],
+        )
+        confirm_remove_assignment_button.click(
             remove_calendar_assignment,
             inputs=[events, selected_event],
             outputs=[
@@ -1563,6 +1817,9 @@ def create_app() -> gr.Blocks:
                 mark_assignment_done_button, remove_calendar_assignment_button,
                 assignment_action_status, status,
             ],
+        ).then(
+            lambda: gr.update(visible=False),
+            outputs=[remove_assignment_confirmation],
         ).then(
             selected_item_context_text,
             inputs=[events, selected_event],
@@ -1586,7 +1843,8 @@ def create_app() -> gr.Blocks:
                 assignment_due_time_input, assignment_effort_input,
                 planner_tasks_table, planner_task_snapshot, remove_assignment_choice,
                 events, assignment_add_status, status, planner_tasks_status,
-                assignment_modal, *page_groups,
+                assignment_modal, triage_options, triage_request, triage_choice,
+                triage_summary, apply_triage_button, *page_groups,
             ],
         )
         schedule_assignments_button.click(
@@ -1600,6 +1858,9 @@ def create_app() -> gr.Blocks:
             inputs=[events, *planner_inputs],
             outputs=planner_outputs,
             show_progress="full",
+        ).then(
+            sync_saved_task_controls,
+            outputs=[planner_tasks_table, planner_task_snapshot, remove_assignment_choice],
         ).then(
             finish_assignment_schedule,
             outputs=[schedule_assignments_button, *page_groups],
@@ -1718,6 +1979,9 @@ def create_app() -> gr.Blocks:
             lambda: gr.update(interactive=True),
             outputs=[replan_button],
         ).then(
+            sync_saved_task_controls,
+            outputs=[planner_tasks_table, planner_task_snapshot, remove_assignment_choice],
+        ).then(
             selected_item_context_text,
             inputs=[events, selected_event],
             outputs=[selected_item_context],
@@ -1733,6 +1997,9 @@ def create_app() -> gr.Blocks:
             apply_schedule_option,
             inputs=[triage_choice, triage_options, triage_request, events, *planner_inputs],
             outputs=planner_outputs,
+        ).then(
+            sync_saved_task_controls,
+            outputs=[planner_tasks_table, planner_task_snapshot, remove_assignment_choice],
         ).then(
             selected_item_context_text,
             inputs=[events, selected_event],
@@ -1761,7 +2028,7 @@ def create_app() -> gr.Blocks:
         ).then(
             sync_selected_after_chat,
             inputs=[events, selected_event],
-            outputs=[selected_event, details, selected_item_context],
+            outputs=[selected_event, details, selected_item_context, clear_selected_button],
         )
         message.submit(send_message, chat_inputs, chat_outputs).then(
             sync_saved_task_controls,
@@ -1769,26 +2036,36 @@ def create_app() -> gr.Blocks:
         ).then(
             sync_selected_after_chat,
             inputs=[events, selected_event],
-            outputs=[selected_event, details, selected_item_context],
+            outputs=[selected_event, details, selected_item_context, clear_selected_button],
         )
         confirm_outputs = [chatbot, events, pending_confirmation, confirmation_group, selected_event, details, chat_status]
         confirm_button.click(
             approve_chat,
             [chat_session, pending_confirmation, chatbot, events], confirm_outputs,
         ).then(
+            sync_saved_task_controls,
+            outputs=[planner_tasks_table, planner_task_snapshot, remove_assignment_choice],
+        ).then(
             sync_selected_after_chat,
             inputs=[events, selected_event],
-            outputs=[selected_event, details, selected_item_context],
+            outputs=[selected_event, details, selected_item_context, clear_selected_button],
         )
         cancel_button.click(
             cancel_chat,
             [chat_session, pending_confirmation, chatbot, events], confirm_outputs,
         ).then(
+            sync_saved_task_controls,
+            outputs=[planner_tasks_table, planner_task_snapshot, remove_assignment_choice],
+        ).then(
             sync_selected_after_chat,
             inputs=[events, selected_event],
-            outputs=[selected_event, details, selected_item_context],
+            outputs=[selected_event, details, selected_item_context, clear_selected_button],
         )
-        calendar.click(select_calendar_event, inputs=events, outputs=detail_outputs).then(
+        calendar.click(
+            select_calendar_event,
+            inputs=events,
+            outputs=[*detail_outputs, clear_selected_button],
+        ).then(
             selected_item_context_text,
             inputs=[events, selected_event],
             outputs=[selected_item_context],
@@ -1798,6 +2075,75 @@ def create_app() -> gr.Blocks:
             outputs=[
                 completion_feedback, completion_task_id,
                 completion_actual_minutes, completion_feedback_status,
+            ],
+        )
+
+        def load_page_data():
+            current_date = datetime.now(planner_controller.timezone).date()
+            try:
+                saved_events = load_saved_board()
+                calendar_message = ""
+            except Exception:
+                saved_events = gr.update()
+                calendar_message = "**Calendar could not be refreshed from saved data.**"
+
+            try:
+                task_rows = planner_controller.task_rows()
+                task_snapshot = planner_controller.task_snapshot()
+                task_choices = gr.update(
+                    choices=planner_controller.task_choices(), value=[]
+                )
+                task_message = f"Loaded {len(task_rows)} saved assignments."
+            except Exception:
+                task_rows = gr.update()
+                task_snapshot = gr.update()
+                task_choices = gr.update()
+                task_message = "**Assignments could not be loaded from saved data.**"
+
+            try:
+                current_defaults = planner_controller.preference_defaults(current_date)
+            except Exception:
+                current_defaults = tuple(gr.update() for _ in planner_inputs)
+
+            try:
+                saved_canvas_site = planner_controller.canvas_base_url()
+                canvas_message = ""
+            except Exception:
+                saved_canvas_site = gr.update()
+                canvas_message = "**Canvas site could not be loaded from saved settings.**"
+
+            return (
+                saved_events,
+                current_date,
+                None,
+                gr.update(visible=False),
+                calendar_message,
+                task_rows,
+                task_snapshot,
+                task_message,
+                task_choices,
+                *current_defaults,
+                saved_canvas_site,
+                saved_canvas_site,
+                canvas_message,
+            )
+
+        app.load(
+            load_page_data,
+            outputs=[
+                events,
+                selected_date,
+                selected_event,
+                details,
+                status,
+                planner_tasks_table,
+                planner_task_snapshot,
+                planner_tasks_status,
+                remove_assignment_choice,
+                *planner_inputs,
+                canvas_url_input,
+                canvas_url,
+                canvas_site_status,
             ],
         )
 

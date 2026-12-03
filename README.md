@@ -381,3 +381,11 @@ python -m pytest
 ```
 
 The suite covers date resolution, source-backed syllabus extraction, moderation and chat-action guardrails, local input persistence, request assembly, Canvas normalization, solver/verifier behavior, and replanning. Run it with `python -m pytest` after installing `requirements-dev.txt`.
+
+# UI Ability
+
+Juggle’s UI has sections for Calendar, Assignments, Chat, Imports, and Settings. The calendar has day, week, and month views. You can add assignments with deadlines and effort estimates, edit or remove them, schedule them, mark them complete, or remove them from a calendar block. When you mark work complete, you can record how long it took to improve future effort estimates.
+
+The planner uses your saved availability, sleep hours, commitments, and study preferences to create a schedule around assignment deadlines. Use Replan Week to rebuild it. If the workload doesn’t fit, Juggle offers schedule alternatives, including deferring tasks. In Chat, you can ask about assignments and the schedule; for example, “add HW10 due Friday,” “I’m busy Thursday from 11 to 1,” “replan,” or “remove all classes.” Chat can also help navigate the UI, but it won’t answer unrelated questions or do assignment work. Some calendar changes require your confirmation.
+
+For Canvas, save your Canvas site once in Profile settings, then enter an access token in Import Many to load To-do assignments for review and import. This imports tasks into Juggle; it doesn’t modify Canvas. You can also extract assignments from PDF, DOCX, TXT, or Markdown files. OpenAI chat and syllabus extraction require OPENAI_API_KEY in the project’s .env file; chat uses the configured model, and API usage may incur charges.
