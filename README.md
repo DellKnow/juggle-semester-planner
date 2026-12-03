@@ -21,14 +21,19 @@ Juggle is a proposed semester planner that turns syllabi, work shifts, and other
 
 ## Current implementation
 
-The backend now includes PDF text extraction, guarded structured syllabus extraction, deterministic date resolution, persisted planning inputs, Canvas To-do normalization, request assembly, solver/verifier/replanning, a moderated calendar chat action service, and a synthetic evaluation bundle. The Gradio prototype connects to chat but not syllabus extraction. There is still no authentication or multi-user deployment.
+The backend includes guarded PDF and Canvas intake, deterministic date resolution, persisted planning inputs, request assembly, the CP-SAT solver and independent verifier, replanning and triage, a moderated calendar chat action service, and synthetic evaluations. The Gradio UI connects these paths: syllabus and Canvas tasks flow into local planning storage, profile and availability settings feed the solver, and verified schedules update the saved board. There is still no authentication or multi-user deployment.
 
 ## UI prototype
 
 The standalone Gradio prototype starts with sample calendar events and supports
-OpenAI chat. Its Canvas To-do panel imports read-only submission items when you
-click Load Canvas To-do; it does not create schedule blocks. Board changes are
-saved to `results/board.sqlite3` and persist across refreshes and app restarts.
+OpenAI chat. In Canvas To-do, loading items imports due-dated assignments into
+the local planner automatically with a 90-minute starting estimate. The Planner
+panel can extract source-backed tasks from a syllabus PDF, edit assignment due dates, local due
+times, and effort estimates, save availability and profile settings, generate a
+verified schedule, and apply a ranked triage option when all tasks do not fit.
+Generated blocks and calendar edits are saved to `results/board.sqlite3`;
+planning inputs and short syllabus evidence are saved to `results/planner.sqlite3`.
+Both persist across refreshes and app restarts.
 Sample events are seeded only when the board database is first created. This is
 one local board with no user accounts. Click an event to see its inline details
 and actions, or select
@@ -41,10 +46,9 @@ the schedule is refreshed.
 
 Board operations live separately in ui/board_api.py. The API provides add,
 edit, move, mark_done, mark_pending, delete, get_event, list_events, and
-find_conflicts. Mutations return an updated event list so a future AI tool
-adapter can apply the result to the active board state. The UI uses this same
-API for its add, edit, delete, completion, and event-selection actions, and
-applies mutations to the latest stored board in a transaction.
+find_conflicts. The calendar UI and moderated chat actions use these operations
+against the latest saved board in a transaction. Chat-proposed changes require
+confirmation and are rechecked for stale state and conflicts before saving.
 
 With Python 3.11 or newer, install dependencies and run the local UI:
 
@@ -60,12 +64,24 @@ Open the local URL printed in the terminal. The supporting UI code is in
 
 Set `OPENAI_API_KEY` as described below; the calendar and Canvas panel still
 work without it. Chat defaults to `gpt-6-luna`; set `JUGGLE_CHAT_MODEL` in
-`.env` or the environment to use another supported OpenAI model. Model calls
-may incur charges.
+`.env` or the environment to use another supported OpenAI model. Syllabus
+extraction uses that model by default; optionally set
+`JUGGLE_EXTRACTION_MODEL` separately. Set `JUGGLE_TIMEZONE` to an IANA timezone
+if the default `America/Denver` is not appropriate. Model calls may incur charges.
 
-The UI chat does not call the OpenAI moderation endpoint. It retains local
-checks for some sensitive information and injection patterns, but these checks
-do not reliably detect harmful content and are not a substitute for moderation.
+Chat locally rejects common direct identifiers, credentials, and detected
+injection patterns, and sends user messages and generated content through the
+OpenAI moderation endpoint. If the API key is denied access to that endpoint,
+the configured chat model runs a strict structured safety classification.
+Chat stops if neither check can complete. These checks reduce risk but cannot
+detect every harmful message.
+
+If chat reports that OpenAI denied `/v1/moderations`, the safety check falls
+back to the configured chat model. To enable the dedicated moderation endpoint,
+open the same API project that owns the key and edit its API key permissions. A
+restricted key and its project role both need model request access for
+moderation. If you cannot edit the key or project role, ask the project owner.
+Replace the value in `.env` only if you created a new key, then restart the UI.
 
 Each chat request sends your message, up to 12 recent messages, and up to 100
 calendar events to OpenAI. Event titles, times, types, and completion status
@@ -87,6 +103,12 @@ error, check OpenAI API usage and billing. The chat shows an explanation without
 printing your key or the provider's raw error details. A permission error
 identifies whether calendar interpretation or the chat response request failed;
 verify that the API key and project allow the corresponding endpoint.
+
+Chat can add an assignment from its title and deadline without asking for a
+study block's start or end time. The solver chooses study blocks using the saved
+availability and profile. If availability has not been saved, the assignment is
+still stored and the chat explains how to enable scheduling. A missing effort
+estimate starts at 90 minutes and can be edited in the Planner panel.
 
 ## OpenAI API key
 
@@ -172,8 +194,8 @@ generated or verified, saving is rejected; refresh the schedule and retry.
 If the full workload does not fit, `replan_board` returns up to three ranked,
 verified `TriageOption`s and leaves the saved board unchanged. A backend caller
 must pass its chosen option to `apply_triage_option`; that function checks task
-IDs, deferred workload cost, and the independent verifier before saving. No UI
-selector has been added yet.
+IDs, deferred workload cost, and the independent verifier before saving. The
+Planner panel exposes the ranked options and lets the user apply one.
 
 Canvas tasks receive a stable local planning ID and a calibration group based on
 course and item kind. When every linked study block is completed, SQLite records
@@ -254,22 +276,32 @@ caller and are not written to the planner database. `schedule_request(...)`
 combines saved inputs with optional Canvas tasks into a validated
 `ScheduleRequest`; `replan(...)` invokes the existing backend replan service,
 which verifies before saving and leaves the board unchanged when triage is
-needed.
+needed. In the UI, a successful Canvas fetch imports due-dated tasks immediately
+with a 90-minute estimate. If saved availability exists, the solver replans and
+updates the board when the result verifies; otherwise tasks remain in the
+Planner panel until availability is saved.
 
 ### Safe calendar chat backend
 
 `juggle/chat_service.py` exposes `SafeCalendarChat.handle_message(...)` and
-`confirm(...)`. By default it uses OpenAI moderation before intent extraction;
-the Gradio UI explicitly disables it. Moderated backend callers must configure
-`MODERATION_MODEL` to an available moderation model; a chat model cannot be used
-with the moderation endpoint. The service rejects
+`confirm(...)`. It uses OpenAI moderation before intent extraction and checks
+the generated action fields. If that endpoint is denied, it falls back to a
+strict structured classification through the configured chat model. The Gradio
+UI applies the same check to generated read-only responses. The dedicated
+moderation request uses `omni-moderation-latest`.
+The service rejects
 known prompt-injection patterns and messages containing common direct
 identifiers or secrets, and accepts only calendar actions: add, edit, move,
-mark done, reopen, delete, list, or find conflicts. The action schema is strict;
+mark done, reopen, delete, list, or find conflicts, plus deadline-driven
+assignment creation. Assignment requests need a title and deadline; the solver
+chooses study block times from saved availability, so chat does not ask for a
+block start, end, or event type. Missing effort uses a 90-minute starting
+estimate that can be edited in Planner. Fixed calendar events still require a
+start, end, and `Study` or `Commitment` type. The action schema is strict;
 the model receives no tools. The standalone service does not send calendar
 contents unless a caller supplies context; the Gradio chat supplies the limited
 calendar context described above. Transcripts are not persisted. Unsupported
-calendar requests and, when enabled, moderation failures are rejected. Mutations
+calendar requests and moderation failures are rejected. Mutations
 return a short-lived confirmation token and preview; the board changes only
 after explicit confirmation, with current event state and time conflicts
 checked again at confirmation time. The service rejects rather than scheduling
@@ -315,4 +347,4 @@ python -m pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-The current suite covers date resolution, source-backed syllabus extraction, moderation and chat-action guardrails, local input persistence, request assembly, Canvas normalization, solver/verifier behavior, and replanning. Run it with `python -m pytest`; the current result is 65 tests and 11 subtests passing.
+The suite covers date resolution, source-backed syllabus extraction, moderation and chat-action guardrails, local input persistence, request assembly, Canvas normalization, solver/verifier behavior, and replanning. Run it with `python -m pytest` after installing `requirements-dev.txt`.

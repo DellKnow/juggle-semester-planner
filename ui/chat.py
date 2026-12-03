@@ -14,9 +14,11 @@ from dotenv import load_dotenv
 from openai import OpenAI, OpenAIError
 
 from juggle.chat_service import (
-    ChatResponse, SafeCalendarChat, provider_error_message,
+    ChatResponse, ChatServiceError, SafeCalendarChat, provider_error_message,
 )
+from juggle.planner_store import PlannerStorageError
 from ui.board_storage import BoardStore
+from ui.planner_integration import PlannerIntegration, PlannerIntegrationError
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -48,8 +50,11 @@ class _Session:
 class ChatController:
     """Keep clients and pending actions on the server, separated by UI session."""
 
-    def __init__(self, store: BoardStore) -> None:
+    def __init__(
+        self, store: BoardStore, planner_controller: PlannerIntegration | None = None
+    ) -> None:
         self.store = store
+        self.planner_controller = planner_controller
         self._sessions: dict[str, _Session] = {}
         self._lock = threading.RLock()
 
@@ -74,9 +79,7 @@ class ChatController:
                 if not model:
                     raise ChatError("JUGGLE_CHAT_MODEL must not be empty.")
                 client = OpenAI(timeout=30.0, max_retries=0)
-                session = _Session(
-                    SafeCalendarChat(client, self.store, model=model, use_moderation=False)
-                )
+                session = _Session(SafeCalendarChat(client, self.store, model=model))
                 self._sessions[session_id] = session
             session.last_used = now
             return session
@@ -131,6 +134,26 @@ class ChatController:
                 message, selected_event_id=selected_event_id,
                 context=context, allow_conversation=True,
             )
+            if result.status == "assignment_request":
+                data = result.data or {}
+                try:
+                    if self.planner_controller is None:
+                        self.planner_controller = PlannerIntegration(self.store)
+                    scheduled = self.planner_controller.add_assignment_and_replan(
+                        title=data.get("title"),
+                        due_at=data.get("due_at"),
+                        effort_minutes=data.get("effort_minutes"),
+                        due_time_assumed=bool(data.get("due_time_assumed")),
+                    )
+                except (PlannerIntegrationError, PlannerStorageError, ValueError) as exc:
+                    return ChatResponse(
+                        status="rejected",
+                        message=f"The assignment was not added: {exc}",
+                    )
+                return ChatResponse(
+                    status="schedule_completed" if scheduled["saved"] else "read_only",
+                    message=scheduled["message"],
+                )
             if result.status != "conversation":
                 return result
             try:
@@ -151,6 +174,14 @@ class ChatController:
             reply = response.output_text
             if not isinstance(reply, str) or SafeCalendarChat._normalise_message(reply) is None:
                 raise ChatError("The model returned an invalid or unsafe response. Please try again.")
+            try:
+                if not session.service._moderation_passes(reply):
+                    return ChatResponse(
+                        status="rejected",
+                        message="OpenAI safety check flagged the generated response. Please try again.",
+                    )
+            except ChatServiceError as exc:
+                raise ChatError(str(exc)) from None
             return ChatResponse(status="read_only", message=reply.strip())
 
     def confirm(self, session_id: str, token: str, *, approved: bool) -> ChatResponse:

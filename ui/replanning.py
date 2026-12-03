@@ -229,8 +229,11 @@ def _persist_plan(
         task = tasks_by_id.get(block.task_id)
         if task is None:
             raise ReplanningError("The proposed schedule contains an unknown task.")
-        start = block.start.isoformat(timespec="minutes")
-        end = block.end.isoformat(timespec="minutes")
+        # The board UI stores and edits local wall times without offsets.
+        # Strip the request timezone only after verification, preserving that
+        # local wall clock so the calendar and board actions remain compatible.
+        start = block.start.replace(tzinfo=None).isoformat(timespec="minutes")
+        end = block.end.replace(tzinfo=None).isoformat(timespec="minutes")
         key = (block.task_id, start, end)
         prior_ids = old_pending.get(key, [])
         event_id = prior_ids.pop() if prior_ids else str(uuid4())
