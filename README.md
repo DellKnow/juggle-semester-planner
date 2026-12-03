@@ -21,21 +21,33 @@ Juggle is a proposed semester planner that turns syllabi, work shifts, and other
 
 ## Current implementation
 
-The backend includes guarded PDF and Canvas intake, deterministic date resolution, persisted planning inputs, request assembly, the CP-SAT solver and independent verifier, replanning and triage, a moderated calendar chat action service, and synthetic evaluations. The Gradio UI connects these paths: syllabus and Canvas tasks flow into local planning storage, profile and availability settings feed the solver, and verified schedules update the saved board. There is still no authentication or multi-user deployment.
+The backend includes guarded syllabus-document and Canvas intake, deterministic date resolution, persisted planning inputs, request assembly, the CP-SAT solver and independent verifier, replanning and triage, a moderated calendar chat action service, and synthetic evaluations. The Gradio UI connects these paths: syllabus and Canvas tasks flow into local planning storage, profile and availability settings feed the solver, and verified schedules update the saved board. There is still no authentication or multi-user deployment.
 
 ## UI prototype
 
-The standalone Gradio prototype starts with sample calendar events and supports
-OpenAI chat. In Canvas To-do, loading items imports due-dated assignments into
-the local planner automatically with a 90-minute starting estimate. The Planner
-panel can extract source-backed tasks from a syllabus PDF, edit assignment due dates, local due
-times, and effort estimates, save availability and profile settings, generate a
-verified schedule, and apply a ranked triage option when all tasks do not fit.
+The Gradio prototype has a left navigation rail for Calendar, Assignments, Chat,
+Imports, and Settings, with the calendar in the center and AI chat on the right.
+The top actions open assignment and bulk-import forms. Day, week, and month
+calendar views are available; the calendar also supports marking or removing an
+entire assignment from one of its study blocks. Assignments can be edited and
+removed in batches from the Assignments view, where **Schedule on calendar**
+rebuilds the verified plan from saved work. Adding an assignment or importing
+tasks attempts to schedule them from saved availability; if they do not fit,
+the tasks remain in Assignments and the UI explains how to replan.
+
+Syllabus extraction accepts PDF, DOCX, TXT, and Markdown and shows extraction
+progress. Canvas import first loads a review table with assignment, due date,
+and effort; course IDs and item types remain local for matching and calibration. Press
+**Import assignments** to save the tasks. Successful imports open Assignments
+and show a completion message; Canvas then attempts to update the calendar.
+Set the Canvas site once in Profile settings; Import Many asks for the access
+token for that request only.
 Generated blocks and calendar edits are saved to `results/board.sqlite3`;
 planning inputs and short syllabus evidence are saved to `results/planner.sqlite3`.
 Both persist across refreshes and app restarts.
-Sample events are seeded only when the board database is first created. This is
-one local board with no user accounts. Click an event to see its inline details
+New boards start empty, and the three sample events from earlier prototype
+versions are removed when the UI loads. This is one local board with no user
+accounts. Click an event to see its inline details
 and actions, or select
 **+** to open a blank form. Day and week views show a scrollable 24-hour grid
 with overlapping events side by side; month view shows a date grid. Use the
@@ -47,8 +59,9 @@ the schedule is refreshed.
 Board operations live separately in ui/board_api.py. The API provides add,
 edit, move, mark_done, mark_pending, delete, get_event, list_events, and
 find_conflicts. The calendar UI and moderated chat actions use these operations
-against the latest saved board in a transaction. Chat-proposed changes require
-confirmation and are rechecked for stale state and conflicts before saving.
+against the latest saved board in a transaction. Fixed calendar-event changes
+proposed in chat require confirmation and are rechecked for stale state and
+conflicts before saving.
 
 With Python 3.11 or newer, install dependencies and run the local UI:
 
@@ -92,10 +105,12 @@ not sent. Chat history is held in the browser's UI session, not persisted as
 a transcript. Pattern checks cannot identify every sensitive
 detail; do not send secrets or information you do not want shared.
 
-Calendar changes requested through chat require explicit confirmation. Review
-the preview before approving it; cancelled, expired, conflicting, or stale
-changes are not saved. If the calendar changed in another session, refresh and
-resubmit the request. The model cannot directly modify the database.
+Fixed calendar event changes requested through chat require explicit
+confirmation. Review the preview before approving it; cancelled, expired,
+conflicting, or stale changes are not saved. Assignment creation and explicit
+replanning run the verified planner directly. If the calendar changed in another
+session, refresh and resubmit a fixed-event change. The model cannot directly
+modify the database.
 
 If chat reports an API key error, check `OPENAI_API_KEY` and restart the UI.
 An environment variable takes precedence over `.env`. For a quota or rate-limit
@@ -104,11 +119,20 @@ printing your key or the provider's raw error details. A permission error
 identifies whether calendar interpretation or the chat response request failed;
 verify that the API key and project allow the corresponding endpoint.
 
+Chat is limited to navigating Juggle and managing assignments or schedules. It
+declines general knowledge, calculations, homework solving, and unrelated
+requests. The chat panel shows example commands such as `add HW10 due Friday`,
+`replan`, and `mark HW10 done`.
+
 Chat can add an assignment from its title and deadline without asking for a
 study block's start or end time. The solver chooses study blocks using the saved
 availability and profile. If availability has not been saved, the assignment is
 still stored and the chat explains how to enable scheduling. A missing effort
 estimate starts at 90 minutes and can be edited in the Planner panel.
+Short requests such as `add HW10 tomorrow night` use 9:00 PM local as an
+assumed deadline time, which is shown in the response and editable in Planner.
+Say `replan` or `replan my schedule` to regenerate the board from saved tasks
+and availability.
 
 ## OpenAI API key
 
@@ -191,11 +215,14 @@ the board. Valid blocks stay at their current times where possible, after keepin
 the number of study sessions minimal. If the board changes while a plan is being
 generated or verified, saving is rejected; refresh the schedule and retry.
 
-If the full workload does not fit, `replan_board` returns up to three ranked,
-verified `TriageOption`s and leaves the saved board unchanged. A backend caller
-must pass its chosen option to `apply_triage_option`; that function checks task
-IDs, deferred workload cost, and the independent verifier before saving. The
-Planner panel exposes the ranked options and lets the user apply one.
+If the full workload does not fit, `replan_board` checks candidate workloads and
+returns up to three ranked, verified `TriageOption`s. Large requests try
+progressively deferring the lowest-grade-cost assignments first. Triage uses a
+15-second total budget and continues even when the first full solve times out.
+The saved board stays unchanged until a verified full plan or an explicitly
+selected triage option is applied. A backend caller must pass its chosen option
+to `apply_triage_option`; that function checks task IDs, deferred workload cost,
+and the independent verifier before saving.
 
 Canvas tasks receive a stable local planning ID and a calibration group based on
 course and item kind. When every linked study block is completed, SQLite records
@@ -213,7 +240,7 @@ output, not a hard security filter, and it is not used by the replanner.
 `juggle/backend.py` exposes `JuggleBackend` for Python callers. `PlannerStore`
 in `juggle/planner_store.py` stores profiles, tasks, availability, commitments,
 and short source quotes in the ignored local database
-`results/planner.sqlite3`. Source references are document hashes; raw PDFs,
+`results/planner.sqlite3`. Source references are document hashes; raw syllabus files,
 Canvas tokens, and API keys are not saved there. The database is local and is
 not encrypted or multi-user storage.
 
@@ -245,8 +272,8 @@ store.save_inputs(
 )
 ```
 
-Use `JuggleBackend.import_syllabus(profile_id, pdf_path, OpenAI(), model=...)`
-to extract tasks. The caller must supply course calendar context and can
+Use `JuggleBackend.import_syllabus(profile_id, syllabus_path, OpenAI(), model=...)`
+to extract tasks from PDF, DOCX, TXT, or Markdown. The caller must supply course calendar context and can
 override effort estimates by task title. Otherwise a visible default effort
 policy is applied by deliverable type; each task retains whether its estimate
 came from the user, the policy, or another caller. Dates the resolver cannot prove are
@@ -256,8 +283,9 @@ assumption. The resolver handles explicit ISO/month dates, "weekday of week N"
 with a week-one Monday, and week offsets from a known anchor; unsupported or
 ambiguous expressions stay unresolved.
 
-PDF intake is limited to 10 MB, 80 pages, and 160,000 extracted characters.
-It extracts selectable text only; scanned documents need OCR first. Before an
+Syllabus files are limited to 10 MB and 160,000 extracted characters. PDFs are
+limited to 80 pages and must contain selectable text; scanned PDFs need OCR first.
+DOCX, TXT, and Markdown are parsed locally without an extra package. Before an
 LLM call, the intake path redacts common email, phone, SSN, and URL patterns and
 blocks several known instruction-injection patterns. The model receives no
 tools. Strict structured output is checked against page quotes; titles,
@@ -277,9 +305,11 @@ combines saved inputs with optional Canvas tasks into a validated
 `ScheduleRequest`; `replan(...)` invokes the existing backend replan service,
 which verifies before saving and leaves the board unchanged when triage is
 needed. In the UI, a successful Canvas fetch imports due-dated tasks immediately
-with a 90-minute estimate. If saved availability exists, the solver replans and
-updates the board when the result verifies; otherwise tasks remain in the
-Planner panel until availability is saved.
+with a 90-minute estimate. Rows without due dates stay visible for a date to be
+entered, then can be imported with the Canvas table's update button. If saved
+availability exists, the solver replans and updates the board when the result
+verifies; otherwise tasks remain in the Planner panel until availability is
+saved.
 
 ### Safe calendar chat backend
 
@@ -293,7 +323,10 @@ The service rejects
 known prompt-injection patterns and messages containing common direct
 identifiers or secrets, and accepts only calendar actions: add, edit, move,
 mark done, reopen, delete, list, or find conflicts, plus deadline-driven
-assignment creation. Assignment requests need a title and deadline; the solver
+assignment creation and explicit replanning. Homework shorthand with a
+recognized relative date is resolved locally so a request such as `add HW10
+tomorrow night` does not become a fixed calendar event. Assignment requests
+need a title and deadline; the solver
 chooses study block times from saved availability, so chat does not ask for a
 block start, end, or event type. Missing effort uses a 90-minute starting
 estimate that can be edited in Planner. Fixed calendar events still require a
@@ -301,7 +334,7 @@ start, end, and `Study` or `Commitment` type. The action schema is strict;
 the model receives no tools. The standalone service does not send calendar
 contents unless a caller supplies context; the Gradio chat supplies the limited
 calendar context described above. Transcripts are not persisted. Unsupported
-calendar requests and moderation failures are rejected. Mutations
+calendar requests and moderation failures are rejected. Fixed-event mutations
 return a short-lived confirmation token and preview; the board changes only
 after explicit confirmation, with current event state and time conflicts
 checked again at confirmation time. The service rejects rather than scheduling
@@ -334,9 +367,9 @@ not real student outcomes.
 
 ## Part 3: solver and verifier prototype
 
-The solver in `juggle/solver.py` uses OR-Tools CP-SAT on a configurable time grid. It places tasks in one or more sessions and treats deadlines, availability, fixed commitments, work hours, sleep, session lengths, and daily study capacity as hard constraints. Every generated plan is checked by the independent verifier before it is returned. If the full workload does not fit, `solve_with_triage` searches for up to three feasible alternatives ordered by deferred grade weight. Search is bounded; with larger task sets, options are ranked among the candidate subsets checked.
+The solver in `juggle/solver.py` first tries a fast, deadline-first heuristic on a configurable time grid. It respects deadlines, availability, fixed commitments, work and sleep hours, session lengths, and daily study limits. If that pass cannot construct a plan, OR-Tools CP-SAT searches for another arrangement within a time limit. Every returned schedule is checked by the independent verifier. The heuristic prioritizes a valid schedule and preferred start times; it does not prove global optimality. If the workload is too large, `solve_with_triage` searches for up to three feasible alternatives, starting with lower-grade-cost work to defer.
 
-`UserProfile` in `juggle/planning.py` holds daily capacity, work and sleep hours, session limits, and a preferred start hour. The start preference is a soft objective; the other profile fields are hard constraints. Tests compare morning and afternoon preferences, daily capacity, widened work hours with protected sleep, and effort-history changes. When prior effort observations exist, the solver plans to the nearest-rank 80th percentile; otherwise it uses the supplied estimate.
+`UserProfile` in `juggle/planning.py` holds daily capacity, work and sleep hours, session limits, and a preferred start hour. The preferred start time guides the heuristic and CP-SAT objective; the other profile fields are hard constraints. When prior effort observations exist, the solver plans to the nearest-rank 80th percentile; otherwise it uses the supplied estimate.
 
 The independent verifier checks task effort (rounded up to the slot size), grid alignment, work and sleep limits, deadlines, availability, daily capacity, fixed commitments, and overlap without reusing the solver's CP-SAT model. Tests also feed it intentionally invalid plans.
 

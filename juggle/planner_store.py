@@ -86,6 +86,12 @@ class PlannerStore:
                         created_at TEXT NOT NULL,
                         PRIMARY KEY (profile_id, evidence_id)
                     );
+                    CREATE TABLE IF NOT EXISTS planner_settings (
+                        profile_id TEXT NOT NULL,
+                        setting_name TEXT NOT NULL,
+                        setting_value TEXT NOT NULL,
+                        PRIMARY KEY (profile_id, setting_name)
+                    );
                     """
                 )
         except (OSError, sqlite3.Error):
@@ -206,8 +212,39 @@ class PlannerStore:
             with self._connection() as db:
                 for table in (
                     "planner_source_evidence", "planner_commitments",
-                    "planner_availability", "planner_tasks", "planner_profiles",
+                    "planner_availability", "planner_tasks", "planner_settings",
+                    "planner_profiles",
                 ):
                     db.execute(f"DELETE FROM {table} WHERE profile_id = ?", (profile_id,))
         except sqlite3.Error:
             raise PlannerStorageError("Could not delete the local planning profile.") from None
+
+    def load_setting(self, profile_id: str, setting_name: str) -> str | None:
+        self._validate_profile_id(profile_id)
+        if setting_name != "canvas_base_url":
+            raise PlannerStorageError("The requested local setting is not supported.")
+        try:
+            with self._connection() as db:
+                row = db.execute(
+                    "SELECT setting_value FROM planner_settings "
+                    "WHERE profile_id = ? AND setting_name = ?",
+                    (profile_id, setting_name),
+                ).fetchone()
+            return row[0] if row is not None else None
+        except sqlite3.Error:
+            raise PlannerStorageError("Could not load the local setting.") from None
+
+    def save_setting(self, profile_id: str, setting_name: str, setting_value: str) -> None:
+        self._validate_profile_id(profile_id)
+        if setting_name != "canvas_base_url" or not isinstance(setting_value, str):
+            raise PlannerStorageError("The requested local setting is not supported.")
+        try:
+            with self._connection() as db:
+                db.execute(
+                    "INSERT INTO planner_settings VALUES (?, ?, ?) "
+                    "ON CONFLICT(profile_id, setting_name) DO UPDATE "
+                    "SET setting_value = excluded.setting_value",
+                    (profile_id, setting_name, setting_value),
+                )
+        except sqlite3.Error:
+            raise PlannerStorageError("Could not save the local setting.") from None

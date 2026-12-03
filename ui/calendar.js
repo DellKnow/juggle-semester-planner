@@ -27,7 +27,8 @@ function labelControls() {
     for (const [id, label] of [
         ["calendar-previous", "Previous"],
         ["calendar-next", "Next"],
-        ["calendar-add", "Add event"],
+        ["calendar-today", "Go to today"],
+        ["calendar-refresh", "Refresh schedule"],
     ]) {
         const control = document.getElementById(id);
         const button = control && (control.matches("button") ? control : control.querySelector("button"));

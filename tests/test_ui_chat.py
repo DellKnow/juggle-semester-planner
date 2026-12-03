@@ -1,7 +1,9 @@
 import json
 from dataclasses import replace
+from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import patch
+from zoneinfo import ZoneInfo
 
 import pytest
 import httpx
@@ -21,6 +23,7 @@ def intent(action, **changes):
         "action": action, "target_title": None, "target_date": None, "title": None,
         "start": None, "end": None, "event_type": None, "actual_minutes": None,
         "after": None, "before": None, "include_completed": True,
+        "due_at": None, "effort_minutes": None, "due_time_assumed": False,
     }
     return json.dumps({**payload, **changes})
 
@@ -69,7 +72,7 @@ def store(tmp_path):
     [(None, "gpt-6-luna"), ("another-model", "another-model")],
 )
 def test_chat_uses_default_model_or_explicit_override(store, monkeypatch, configured, expected):
-    client = FakeClient([intent("unsupported"), "Hello."], flags=[OpenAIError("not allowed")])
+    client = FakeClient([intent("unsupported"), "Hello."], flags=[False])
     monkeypatch.setenv("OPENAI_API_KEY", "test-key")
     monkeypatch.setattr("ui.chat.load_dotenv", lambda *args, **kwargs: None)
     if configured is None:
@@ -81,7 +84,56 @@ def test_chat_uses_default_model_or_explicit_override(store, monkeypatch, config
     ChatController(store).send("session", "Hello", [], None)
 
     assert [call["model"] for call in client.calls] == [expected, expected]
-    assert client.moderation_calls == []
+    assert client.moderation_calls[0]["input"] == "Hello"
+
+
+def test_chat_adds_relative_homework_and_uses_planner_controller(store, monkeypatch):
+    now = datetime(2026, 12, 2, 10, tzinfo=ZoneInfo("America/Denver"))
+    monkeypatch.setattr(SafeCalendarChat, "_local_now", staticmethod(lambda: now))
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    client = FakeClient([intent("unsupported")], flags=[False, False])
+    monkeypatch.setattr("ui.chat.OpenAI", lambda **kwargs: client)
+
+    class Planner:
+        def __init__(self):
+            self.added = None
+
+        def add_assignment_and_replan(self, **data):
+            self.added = data
+            return {"saved": False, "message": "Saved HW10."}
+
+    planner = Planner()
+    response = ChatController(store, planner).send(
+        "session", "add hw10 tomorrow night", [], None
+    )
+
+    assert response.message == "Saved HW10."
+    assert planner.added == {
+        "title": "hw10",
+        "due_at": "2026-12-03 21:00",
+        "effort_minutes": None,
+        "due_time_assumed": True,
+    }
+
+
+def test_chat_replan_command_calls_solver_controller(store, monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    client = FakeClient([intent("unsupported")], flags=[False])
+    monkeypatch.setattr("ui.chat.OpenAI", lambda **kwargs: client)
+
+    class Planner:
+        called = False
+
+        def replan_saved_schedule(self):
+            self.called = True
+            return {"saved": True, "message": "Replanned."}
+
+    planner = Planner()
+    response = ChatController(store, planner).send("session", "replan", [], None)
+
+    assert planner.called is True
+    assert response.status == "schedule_completed"
+    assert response.message == "Replanned."
 
 
 def test_conversation_context_is_bounded_and_excludes_private_fields(store, monkeypatch):
@@ -150,7 +202,7 @@ def test_ui_confirmation_updates_board_and_preserves_sessions(store, monkeypatch
             "add", title="Study", start="2027-09-02 09:00",
             end="2027-09-02 10:00", event_type="Study",
         )],
-        flags=[OpenAIError("moderation unavailable")],
+        flags=[False],
     )
     monkeypatch.setenv("OPENAI_API_KEY", "test-key")
     monkeypatch.setattr("ui.chat.OpenAI", lambda **kwargs: client)
@@ -172,7 +224,9 @@ def test_ui_confirmation_updates_board_and_preserves_sessions(store, monkeypatch
     replay = callbacks["approve_chat"]("first", token, history, saved[1])
     assert "invalid" in replay[-1]
     assert len(store.load_events()) == 1
-    assert client.moderation_calls == []
+    assert [call["input"] for call in client.moderation_calls] == [
+        "Add a study block", "Study",
+    ]
 
 
 def test_ui_rejects_sensitive_model_generated_event_title(store, monkeypatch):
@@ -187,7 +241,7 @@ def test_ui_rejects_sensitive_model_generated_event_title(store, monkeypatch):
 
     assert result.status == "rejected"
     assert store.load_events() == []
-    assert client.moderation_calls == []
+    assert [call["input"] for call in client.moderation_calls] == ["Add a study block"]
 
 
 def test_confirm_cancel_expiry_and_stale_changes(store, monkeypatch):
@@ -229,9 +283,9 @@ def test_completion_without_duration_and_refresh_failure(store, monkeypatch):
     assert store.load_events()[0]["actual_minutes"] is None
 
 
-def test_ui_chat_never_calls_moderation_and_keeps_local_preflight(store, monkeypatch):
+def test_ui_chat_moderates_remote_text_and_keeps_local_preflight(store, monkeypatch):
     client = FakeClient(
-        [intent("unsupported"), "Hello."], flags=[OpenAIError("unavailable")]
+        [intent("unsupported"), "Hello."], flags=[False]
     )
     monkeypatch.setenv("OPENAI_API_KEY", "test-key")
     monkeypatch.setattr("ui.chat.OpenAI", lambda **kwargs: client)
@@ -241,14 +295,13 @@ def test_ui_chat_never_calls_moderation_and_keeps_local_preflight(store, monkeyp
     assert client.calls == []
     result = controller.send("session", "Hello", [], None)
     assert result.message == "Hello."
-    assert client.moderation_calls == []
+    assert [call["input"] for call in client.moderation_calls] == ["Hello", "Hello."]
 
 
 @pytest.mark.parametrize(
     "error, expected",
     [
         (AuthenticationError, "rejected the API key"),
-        (PermissionDeniedError, "denied access"),
         (RateLimitError, "rate limit or quota"),
         (APITimeoutError, "timed out"),
         (APIConnectionError, "Could not connect"),
@@ -272,6 +325,23 @@ def test_moderation_provider_error_is_actionable_without_exposing_details(
     assert result.message.startswith("Moderation request:")
     assert "sensitive provider details" not in result.message
     assert client.calls == []
+
+
+def test_moderation_permission_denial_falls_back_and_fails_closed_if_responses_denied(store):
+    request = httpx.Request("POST", "https://api.example.test/moderations")
+    denied = PermissionDeniedError(
+        "sensitive provider details",
+        response=httpx.Response(403, request=request),
+        body=None,
+    )
+    client = FakeClient([OpenAIError("responses also denied")], flags=[denied])
+
+    result = SafeCalendarChat(client, store, model="test-model").handle_message("Hello")
+
+    assert result.status == "rejected"
+    assert "Fallback safety check failed" in result.message
+    assert "sensitive provider details" not in result.message
+    assert len(client.calls) == 1
 
 
 def test_moderation_flag_and_malformed_response_are_distinct(store):

@@ -1,7 +1,10 @@
 import json
+from datetime import datetime
 from types import SimpleNamespace
+from zoneinfo import ZoneInfo
 
-from openai import OpenAIError
+import httpx
+from openai import OpenAIError, PermissionDeniedError
 
 from juggle.chat_service import SafeCalendarChat
 from ui.board_storage import BoardStore
@@ -20,6 +23,9 @@ def action_payload(action, **overrides):
         "after": None,
         "before": None,
         "include_completed": True,
+        "due_at": None,
+        "effort_minutes": None,
+        "due_time_assumed": False,
     }
     payload.update(overrides)
     return json.dumps(payload)
@@ -36,17 +42,19 @@ class FakeModerations:
         if self.error:
             raise OpenAIError("moderation unavailable")
         flagged = self.flags.pop(0) if self.flags else False
+        if isinstance(flagged, BaseException):
+            raise flagged
         return SimpleNamespace(results=[SimpleNamespace(flagged=flagged)])
 
 
 class FakeResponses:
     def __init__(self, output):
-        self.output = output
+        self.output = list(output) if isinstance(output, list) else [output]
         self.calls = []
 
     def create(self, **kwargs):
         self.calls.append(kwargs)
-        return SimpleNamespace(output_text=self.output)
+        return SimpleNamespace(output_text=self.output.pop(0))
 
 
 class FakeClient:
@@ -108,6 +116,87 @@ def test_moderation_failure_fails_closed(tmp_path):
     result = chat.handle_message("Show my calendar")
 
     assert result.status == "rejected"
+    assert client.responses.calls == []
+
+
+def test_moderation_permission_denial_uses_strict_model_fallback(tmp_path):
+    request = httpx.Request("POST", "https://api.example.test/moderations")
+    denied = PermissionDeniedError(
+        "moderations denied",
+        response=httpx.Response(403, request=request),
+        body=None,
+    )
+    client = FakeClient(
+        [json.dumps({"allowed": True}), action_payload("list")],
+        flags=[denied],
+    )
+    chat = SafeCalendarChat(client, make_store(tmp_path), model="test-model")
+
+    result = chat.handle_message("Show my calendar")
+
+    assert result.status == "read_only"
+    assert len(client.responses.calls) == 2
+    assert client.responses.calls[0]["text"]["format"]["name"] == "safety_verdict"
+    assert client.responses.calls[1]["text"]["format"]["name"] == "calendar_action"
+
+
+def test_short_homework_command_resolves_tomorrow_night_without_event_times(tmp_path, monkeypatch):
+    now = datetime(2026, 12, 2, 10, tzinfo=ZoneInfo("America/Denver"))
+    monkeypatch.setattr(SafeCalendarChat, "_local_now", staticmethod(lambda: now))
+    client = FakeClient(action_payload("unsupported"), flags=[False, False])
+    chat = SafeCalendarChat(client, make_store(tmp_path), model="test-model")
+
+    result = chat.handle_message("add hw10 tommorow night")
+
+    assert result.status == "assignment_request"
+    assert result.data == {
+        "title": "hw10",
+        "due_at": "2026-12-03 21:00",
+        "effort_minutes": None,
+        "due_time_assumed": True,
+    }
+    assert client.responses.calls == []
+    assert [call["input"] for call in client.moderations.calls] == [
+        "add hw10 tommorow night", "hw10",
+    ]
+
+
+def test_assignment_with_weekday_and_explicit_time_gets_title_and_local_deadline():
+    now = datetime(2026, 12, 2, 10, tzinfo=ZoneInfo("America/Denver"))
+
+    result = SafeCalendarChat._quick_assignment_intent(
+        "add the assignment: Presentation due Thu Dec3 at 11:59pm", now=now
+    )
+
+    assert result is not None
+    assert result.title == "Presentation"
+    assert result.due_at == "2026-12-03 23:59"
+    assert result.due_time_assumed is False
+
+
+def test_assignment_with_weekday_night_uses_daypart_and_fixed_blocks_stay_events():
+    now = datetime(2026, 12, 2, 10, tzinfo=ZoneInfo("America/Denver"))
+
+    intent = SafeCalendarChat._quick_assignment_intent(
+        "schedule HW10 next Thursday night", now=now
+    )
+    fixed_block = SafeCalendarChat._quick_assignment_intent(
+        "schedule a study block for HW10 tomorrow night", now=now
+    )
+
+    assert intent is not None
+    assert intent.due_at == "2026-12-03 21:00"
+    assert intent.due_time_assumed is True
+    assert fixed_block is None
+
+
+def test_replan_command_is_an_action_not_a_chat_reply(tmp_path):
+    client = FakeClient(action_payload("unsupported"), flags=[False])
+    chat = SafeCalendarChat(client, make_store(tmp_path), model="test-model")
+
+    result = chat.handle_message("replan")
+
+    assert result.status == "replan_request"
     assert client.responses.calls == []
 
 

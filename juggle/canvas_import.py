@@ -56,6 +56,7 @@ class CanvasTodoTask(BaseModel):
     source_assignment_id: str = Field(exclude=True)
     title: str = Field(exclude=True)
     due_at: datetime | None = Field(exclude=True)
+    due_time_assumed: bool = Field(default=False, exclude=True)
     kind: Literal["assignment", "quiz"]
     effort_minutes: PositiveInt | None = None
 
@@ -77,6 +78,7 @@ class CanvasTodoTask(BaseModel):
             title=self.title,
             effort_minutes=effort_minutes,
             due_at=self.due_at,
+            due_time_assumed=self.due_time_assumed,
             calibration_key=f"canvas:{self.kind}:{self.source_course_id}",
             effort_estimate_source="caller",
         )

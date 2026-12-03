@@ -12,7 +12,7 @@ from openai import OpenAI
 
 from .canvas_client import CanvasClient
 from .canvas_import import CanvasTodoTask
-from .documents import MAX_PDF_BYTES, DocumentError, extract_pdf_pages
+from .documents import MAX_DOCUMENT_BYTES, DocumentError, extract_document_pages
 from .extraction import SyllabusExtraction, extract_syllabus
 from .planning import ScheduleRequest
 from .planner_store import PlannerStore, SourceEvidence
@@ -50,20 +50,22 @@ class JuggleBackend:
         effort_minutes_by_title: Mapping[str, int] | None = None,
         timezone: tzinfo | None = None,
     ) -> tuple[SyllabusExtraction, SyllabusTaskBuild]:
-        """Extract a local PDF, preflight untrusted text, and persist only safe excerpts."""
+        """Extract a local syllabus file, preflight its text, and persist safe excerpts."""
         if isinstance(source, bytes):
             source_bytes = source
+            file_type = ".pdf"
         else:
             path = Path(source)
             try:
-                if path.stat().st_size > MAX_PDF_BYTES:
-                    raise DocumentError("The PDF exceeds the 10 MB processing limit.")
+                if path.stat().st_size > MAX_DOCUMENT_BYTES:
+                    raise DocumentError("The document exceeds the 10 MB processing limit.")
                 source_bytes = path.read_bytes()
+                file_type = path.suffix
             except DocumentError:
                 raise
             except OSError:
-                raise DocumentError("The PDF could not be read.") from None
-        document = extract_pdf_pages(source_bytes)
+                raise DocumentError("The document could not be read.") from None
+        document = extract_document_pages(source_bytes, file_type=file_type)
         extraction = extract_syllabus(document, client, model=model)
         build = build_syllabus_tasks(
             extraction,

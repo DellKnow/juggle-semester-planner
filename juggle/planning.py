@@ -136,3 +136,4 @@ class TriageOption(BaseModel):
 class ScheduleOutcome(BaseModel):
     plan: SchedulePlan | None = None
     triage_options: list[TriageOption] = Field(default_factory=list)
+    triage_search_incomplete: bool = False

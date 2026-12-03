@@ -224,6 +224,40 @@ def _persist_plan(
         else:
             remaining_events.append(event)
 
+    existing_commitment_times = set()
+    for event in remaining_events:
+        if event["type"] != "Commitment":
+            continue
+        start = datetime.fromisoformat(event["start"]).replace(tzinfo=None)
+        end = datetime.fromisoformat(event["end"]).replace(tzinfo=None)
+        existing_commitment_times.add((
+            start.isoformat(timespec="minutes"),
+            end.isoformat(timespec="minutes"),
+        ))
+    for commitment in prepared.request.commitments:
+        if commitment.label.startswith("board-event:"):
+            continue
+        start = commitment.start.replace(tzinfo=None)
+        end = commitment.end.replace(tzinfo=None)
+        interval = (
+            start.isoformat(timespec="minutes"),
+            end.isoformat(timespec="minutes"),
+        )
+        if interval in existing_commitment_times:
+            continue
+        remaining_events.append({
+            "id": str(uuid4()),
+            "task_id": None,
+            "calibration_key": None,
+            "title": commitment.label,
+            "start": interval[0],
+            "end": interval[1],
+            "type": "Commitment",
+            "completed": False,
+            "actual_minutes": None,
+        })
+        existing_commitment_times.add(interval)
+
     tasks_by_id = {task.task_id: task for task in prepared.request.tasks}
     for block in plan.blocks:
         task = tasks_by_id.get(block.task_id)
@@ -266,9 +300,11 @@ def replan_board(
     request: ScheduleRequest,
     *,
     max_options: int = 3,
-    max_subset_checks: int = 512,
+    max_subset_checks: int = 32,
     ungraded_penalty: float = 100.0,
     max_time_seconds: float = 1.0,
+    max_plan_time_seconds: float = 5.0,
+    max_total_time_seconds: float = 15.0,
 ) -> BoardReplanResult:
     """Generate a new verified schedule and persist it when all tasks fit.
 
@@ -282,6 +318,8 @@ def replan_board(
         max_subset_checks=max_subset_checks,
         ungraded_penalty=ungraded_penalty,
         max_time_seconds=max_time_seconds,
+        max_plan_time_seconds=max_plan_time_seconds,
+        max_total_time_seconds=max_total_time_seconds,
         previous_plan=prepared.previous_plan,
     )
     if outcome.plan is None:

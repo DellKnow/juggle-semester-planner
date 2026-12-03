@@ -14,13 +14,14 @@ from dotenv import load_dotenv
 from openai import OpenAI, OpenAIError
 
 from juggle.backend import JuggleBackend
-from juggle.canvas_client import CanvasClient
+from juggle.canvas_client import CanvasClient, CanvasClientError
 from juggle.canvas_import import CanvasTodoTask
-from juggle.chat_service import provider_error_message
+from juggle.chat_service import SafeCalendarChat, provider_error_message
 from juggle.extraction import detect_injection
 from juggle.planner_store import PlannerStorageError, PlannerStore
 from juggle.planning import (
     AvailabilityWindow,
+    FixedCommitment,
     PlanningTask,
     ScheduleRequest,
     TriageOption,
@@ -247,6 +248,24 @@ class PlannerIntegration:
         )
         return f"Saved profile and availability locally for {len(availability)} days."
 
+    def canvas_base_url(self) -> str:
+        """Return the saved Canvas tenant, with an environment/default fallback."""
+        saved = self.planner_store.load_setting(self.profile_id, "canvas_base_url")
+        if saved:
+            return saved
+        return os.getenv("CANVAS_BASE_URL", "https://elearning.mines.edu")
+
+    def save_canvas_base_url(self, base_url: str) -> str:
+        """Validate and save only the Canvas origin; access tokens are never stored."""
+        try:
+            normalized = CanvasClient(base_url, "local-url-validation-token").base_url
+        except CanvasClientError as exc:
+            raise PlannerIntegrationError(str(exc)) from None
+        self.planner_store.save_setting(
+            self.profile_id, "canvas_base_url", normalized
+        )
+        return normalized
+
     def task_rows(self) -> list[list[str | int]]:
         """Return editable local due dates, times, and effort estimates."""
         saved = self.planner_store.load_inputs(self.profile_id)
@@ -263,6 +282,39 @@ class PlannerIntegration:
                 "Yes" if task.due_time_assumed else "No",
             ])
         return rows
+
+    def task_choices(self) -> list[tuple[str, str]]:
+        """Return assignment labels paired with stable IDs for removal controls."""
+        saved = self.planner_store.load_inputs(self.profile_id)
+        def due_sort_key(task: PlanningTask):
+            due_at = task.due_at
+            if due_at.tzinfo is None:
+                due_at = due_at.replace(tzinfo=self.timezone)
+            else:
+                due_at = due_at.astimezone(self.timezone)
+            return due_at, task.title.casefold(), task.task_id
+
+        ordered = sorted(
+            saved.tasks,
+            key=due_sort_key,
+        )
+        labels: dict[str, int] = {}
+        rows = []
+        for task in ordered:
+            due_at = task.due_at
+            if due_at.tzinfo is not None:
+                due_at = due_at.astimezone(self.timezone)
+            label = f"{task.title} - due {due_at:%Y-%m-%d}"
+            labels[label] = labels.get(label, 0) + 1
+            rows.append((label, task.task_id))
+        duplicate_labels = {label for label, count in labels.items() if count > 1}
+        return [
+            (
+                f"{label} ({task_id[-8:]})" if label in duplicate_labels else label,
+                task_id,
+            )
+            for (label, task_id) in rows
+        ]
 
     def task_snapshot(self) -> list[dict]:
         """Keep a server-side version for rejecting stale task edits."""
@@ -322,6 +374,107 @@ class PlannerIntegration:
         )
         return len(updated_tasks)
 
+    def remove_assignment(self, task_id: str) -> dict:
+        """Remove one saved assignment and all of its linked study blocks."""
+        return self.remove_assignments([task_id])
+
+    def remove_assignments(self, task_ids: list[str]) -> dict:
+        """Remove selected assignments together, then replan the remaining work once."""
+        if (
+            not isinstance(task_ids, list)
+            or not task_ids
+            or any(not isinstance(task_id, str) or not task_id for task_id in task_ids)
+            or len(task_ids) != len(set(task_ids))
+        ):
+            raise PlannerIntegrationError("Select one or more assignments to remove.")
+        requested_ids = set(task_ids)
+        saved = self.planner_store.load_inputs(self.profile_id)
+        tasks_by_id = {task.task_id: task for task in saved.tasks}
+        missing_ids = requested_ids - set(tasks_by_id)
+        if missing_ids:
+            raise PlannerIntegrationError(
+                "One or more selected assignments are no longer saved. Reload the list and try again."
+            )
+        board_store = self.backend.board_store
+        if board_store is None:
+            raise PlannerIntegrationError("The schedule board is unavailable.")
+
+        updated_tasks = [
+            item for item in saved.tasks if item.task_id not in requested_ids
+        ]
+        updated_evidence = [
+            item for item in saved.source_evidence
+            if item.task_id not in requested_ids
+        ]
+        current_events = board_store.load_events()
+        self.planner_store.save_inputs(
+            self.profile_id,
+            profile=saved.profile,
+            tasks=updated_tasks,
+            availability=saved.availability,
+            commitments=saved.commitments,
+            source_evidence=updated_evidence,
+        )
+
+        def remove_linked_blocks(events: list[dict]) -> tuple[list[dict], int]:
+            if events != current_events:
+                raise PlannerIntegrationError(
+                    "The board changed during removal. Refresh it and try again."
+                )
+            remaining = [
+                event for event in events
+                if not (
+                    event["type"] == "Study"
+                    and event.get("task_id") in requested_ids
+                )
+            ]
+            return remaining, len(events) - len(remaining)
+
+        try:
+            _, removed_blocks = board_store.mutate(remove_linked_blocks)
+        except Exception:
+            try:
+                self.planner_store.save_inputs(
+                    self.profile_id,
+                    profile=saved.profile,
+                    tasks=saved.tasks,
+                    availability=saved.availability,
+                    commitments=saved.commitments,
+                    source_evidence=saved.source_evidence,
+                )
+            except PlannerStorageError:
+                raise PlannerIntegrationError(
+                    "Removal could not finish cleanly. Reload saved assignments and the board."
+                ) from None
+            raise
+
+        message = (
+            f"Removed {len(requested_ids)} assignment(s) and "
+            f"{removed_blocks} scheduled study block(s)."
+        )
+        if not updated_tasks:
+            message += " No saved assignments remain."
+        else:
+            try:
+                schedule = self.replan_saved_schedule()
+            except Exception:
+                schedule = {
+                    "saved": False,
+                    "message": "Automatic replanning failed; use Generate and save schedule.",
+                }
+            if schedule["saved"]:
+                message += " The remaining assignments were replanned and saved."
+            else:
+                message += (
+                    " Remaining assignments are still saved; the schedule was not rebuilt. "
+                    + schedule["message"]
+                )
+        return {
+            "removed_assignments": len(requested_ids),
+            "removed_blocks": removed_blocks,
+            "message": message,
+        }
+
     def fetch_canvas_todo(self, base_url: str, access_token: str) -> list[CanvasTodoTask]:
         return CanvasClient(base_url, access_token).fetch_todo()
 
@@ -353,22 +506,47 @@ class PlannerIntegration:
             raise PlannerIntegrationError("Canvas rows changed. Load To-do items again and retry.")
         expected_rows = self.canvas_rows(tasks)
         estimates = {}
+        importable_items = []
+        pending = []
         for task, row, expected in zip(tasks, table, expected_rows):
             if hasattr(row, "tolist"):
                 row = row.tolist()
             if not isinstance(row, (list, tuple)) or len(row) < 5:
-                raise PlannerIntegrationError("Each Canvas row needs an effort estimate in minutes.")
-            if any(str(row[index]) != str(expected[index]) for index in range(4)):
                 raise PlannerIntegrationError(
-                    "Only effort estimates can be edited. Reload Canvas to restore its source fields."
+                    "Each Canvas row needs an assignment, due date, and effort estimate."
+                )
+            if any(str(row[index]) != str(expected[index]) for index in range(3)):
+                raise PlannerIntegrationError(
+                    "Canvas course, type, and assignment fields are read-only. Reload Canvas to restore them."
                 )
             estimates[task.planning_task_id] = self._whole_number(
                 row[4], f"Effort estimate for {task.title}"
             )
+            raw_due = str(row[3]).strip()
+            if raw_due.casefold() in {"", "no due date", "none", "null"}:
+                pending.append(f"{task.title}: enter its due date to add it to the planner.")
+                continue
+            try:
+                due_at = datetime.strptime(raw_due, "%Y-%m-%d %H:%M")
+                due_time_assumed = False
+            except ValueError:
+                try:
+                    due_date = date.fromisoformat(raw_due)
+                except ValueError:
+                    raise PlannerIntegrationError(
+                        f"Due date for {task.title} must be YYYY-MM-DD or YYYY-MM-DD HH:MM."
+                    ) from None
+                due_at = datetime.combine(due_date, time(23, 59))
+                due_time_assumed = True
+            importable_items.append(task.model_copy(update={
+                "due_at": due_at.replace(tzinfo=self.timezone),
+                "due_time_assumed": due_time_assumed,
+            }))
+
         result = self.backend.import_canvas_todo(
-            self.profile_id, items=tasks, effort_minutes=estimates
+            self.profile_id, items=importable_items, effort_minutes=estimates
         )
-        return len(result.imported_task_ids), list(result.pending)
+        return len(result.imported_task_ids), [*pending, *result.pending]
 
     def import_canvas_and_replan(
         self,
@@ -382,7 +560,7 @@ class PlannerIntegration:
                 "saved": False,
                 "message": "No Canvas assignments with both a due date and effort estimate were imported.",
             }
-        imported_ids = {task.planning_task_id for task in tasks if task.due_at is not None}
+        imported_ids = {task.planning_task_id for task in tasks}
         stored = self.planner_store.load_inputs(self.profile_id)
         imported = [task for task in stored.tasks if task.task_id in imported_ids]
         latest_due = max(
@@ -419,7 +597,7 @@ class PlannerIntegration:
             raise PlannerIntegrationError(str(exc)) from None
         except Exception:
             raise PlannerIntegrationError(
-                "Syllabus import failed safely. Check that the file is a readable PDF."
+                "Syllabus import failed safely. Check that the file is a readable supported document."
             ) from None
 
     def add_assignment_and_replan(
@@ -433,17 +611,17 @@ class PlannerIntegration:
         """Save a deadline task from chat, then schedule it through the verifier."""
         if not isinstance(title, str):
             raise PlannerIntegrationError("Provide an assignment title.")
-        title = title.strip()
-        if not title or len(title) > 180 or detect_injection(title):
-            raise PlannerIntegrationError("The assignment title was not accepted.")
+        title = SafeCalendarChat._normalise_message(title)
+        if title is None or len(title) > 180 or detect_injection(title):
+            raise PlannerIntegrationError(
+                "The assignment title is empty or contains personal, secret, or unsafe text."
+            )
         try:
             deadline = datetime.strptime(due_at, "%Y-%m-%d %H:%M")
         except (TypeError, ValueError):
             raise PlannerIntegrationError(
                 "Provide the assignment deadline as a date and local time."
             ) from None
-        if due_time_assumed:
-            deadline = deadline.replace(hour=23, minute=59)
         deadline = deadline.replace(tzinfo=self.timezone)
         now = datetime.now(self.timezone)
         if deadline <= now:
@@ -498,6 +676,7 @@ class PlannerIntegration:
             if added and estimate_source == "policy"
             else f"with a {task.effort_minutes}-minute estimate"
         )
+        due_time_note = " (deadline time assumed from the phrase used)" if due_time_assumed else ""
         schedule = self._replan_saved_tasks(through=deadline.date())
         due_label = deadline.strftime("%a %b %d at %I:%M %p")
         if schedule["saved"]:
@@ -508,7 +687,7 @@ class PlannerIntegration:
             return {
                 "saved": True,
                 "message": (
-                    f"{action_text} {title}, due {due_label}, "
+                    f"{action_text} {title}, due {due_label}{due_time_note}, "
                     f"{estimate_note}. The solver scheduled it in {block_count} study "
                     "block(s), verified the plan, and updated the calendar."
                 ),
@@ -525,10 +704,185 @@ class PlannerIntegration:
         return {
             "saved": False,
             "message": (
-                f"{action_text} {title}, due {due_label}, {estimate_note}. "
+                f"{action_text} {title}, due {due_label}{due_time_note}, {estimate_note}. "
                 f"{schedule['message']}"
             ),
         }
+
+    def add_assignments_and_replan(
+        self,
+        *,
+        assignments: list[dict],
+        commitments: list[dict],
+    ) -> dict:
+        """Persist a validated batch and its fixed-time constraints, then replan once."""
+        if not isinstance(assignments, list) or not assignments or len(assignments) > 20:
+            raise PlannerIntegrationError("Add between 1 and 20 assignments at a time.")
+        if not isinstance(commitments, list) or len(commitments) > 30:
+            raise PlannerIntegrationError("Use no more than 30 fixed commitments at a time.")
+
+        saved = self.planner_store.load_inputs(self.profile_id)
+        now = datetime.now(self.timezone)
+        tasks = list(saved.tasks)
+        task_keys = {
+            (
+                task.title.casefold(),
+                task.due_at.astimezone(self.timezone).strftime("%Y-%m-%d %H:%M")
+                if task.due_at.tzinfo else task.due_at.strftime("%Y-%m-%d %H:%M"),
+            )
+            for task in tasks
+        }
+        added_ids: set[str] = set()
+        for item in assignments:
+            if not isinstance(item, dict):
+                raise PlannerIntegrationError("Each assignment needs structured details.")
+            title = item.get("title")
+            title = SafeCalendarChat._normalise_message(title)
+            if title is None or len(title) > 180 or detect_injection(title):
+                raise PlannerIntegrationError(
+                    "An assignment title is empty or contains personal, secret, or unsafe text."
+                )
+            try:
+                deadline = datetime.strptime(item.get("due_at"), "%Y-%m-%d %H:%M")
+            except (TypeError, ValueError):
+                raise PlannerIntegrationError(
+                    f"Enter a local date and time deadline for {title}."
+                ) from None
+            deadline = deadline.replace(tzinfo=self.timezone)
+            if deadline <= now:
+                raise PlannerIntegrationError(f"The deadline for {title} must be in the future.")
+            effort = self._whole_number(item.get("effort_minutes"), f"Effort for {title}")
+            if effort > 10_000:
+                raise PlannerIntegrationError("Effort estimates must be 10,000 minutes or less.")
+            weight = item.get("grade_weight")
+            if weight is not None:
+                if isinstance(weight, bool):
+                    raise PlannerIntegrationError(f"Grade weight for {title} must be from 0 to 100%.")
+                try:
+                    weight = float(weight)
+                except (TypeError, ValueError, OverflowError):
+                    raise PlannerIntegrationError(
+                        f"Grade weight for {title} must be from 0 to 100%."
+                    ) from None
+                if not 0 <= weight <= 100:
+                    raise PlannerIntegrationError(f"Grade weight for {title} must be from 0 to 100%.")
+            key = (title.casefold(), deadline.strftime("%Y-%m-%d %H:%M"))
+            if key in task_keys:
+                continue
+            task_keys.add(key)
+            task = PlanningTask(
+                task_id=str(uuid4()),
+                title=title,
+                effort_minutes=effort,
+                due_at=deadline,
+                grade_weight=weight,
+                due_time_assumed=bool(item.get("due_time_assumed", False)),
+                effort_estimate_source="user",
+                calibration_key=f"chat:{uuid5(NAMESPACE_URL, title.casefold())}",
+            )
+            tasks.append(task)
+            added_ids.add(task.task_id)
+
+        fixed = list(saved.commitments)
+        fixed_keys = {
+            (item.label.casefold(), item.start.isoformat(), item.end.isoformat())
+            for item in fixed
+        }
+        for item in commitments:
+            if not isinstance(item, dict):
+                raise PlannerIntegrationError("Each fixed commitment needs structured details.")
+            label = item.get("label")
+            label = SafeCalendarChat._normalise_message(label)
+            if label is None or len(label) > 180 or detect_injection(label):
+                raise PlannerIntegrationError(
+                    "A commitment label is empty or contains personal, secret, or unsafe text."
+                )
+            try:
+                start = datetime.strptime(item.get("start"), "%Y-%m-%d %H:%M").replace(
+                    tzinfo=self.timezone
+                )
+                end = datetime.strptime(item.get("end"), "%Y-%m-%d %H:%M").replace(
+                    tzinfo=self.timezone
+                )
+                commitment = FixedCommitment(label=label, start=start, end=end)
+            except (TypeError, ValueError):
+                raise PlannerIntegrationError(
+                    f"Enter valid start and end times for {label}."
+                ) from None
+            key = (label.casefold(), start.isoformat(), end.isoformat())
+            if key not in fixed_keys:
+                fixed.append(commitment)
+                fixed_keys.add(key)
+
+        self.planner_store.save_inputs(
+            self.profile_id,
+            profile=saved.profile,
+            tasks=tasks,
+            availability=saved.availability,
+            commitments=fixed,
+            source_evidence=saved.source_evidence,
+        )
+        latest_due = max(
+            (
+                task.due_at.astimezone(self.timezone).date()
+                if task.due_at.tzinfo else task.due_at.date()
+                for task in tasks
+            ),
+            default=now.date(),
+        )
+        schedule = self._replan_saved_tasks(through=latest_due)
+        added_count = len(added_ids)
+        already_count = len(assignments) - added_count
+        action_note = f"Added {added_count} assignment{'s' if added_count != 1 else ''}"
+        if already_count:
+            action_note += f"; {already_count} were already saved"
+        if schedule["saved"]:
+            blocks = [block for block in schedule["plan"].blocks if block.task_id in added_ids]
+            return {
+                "saved": True,
+                "message": (
+                    f"{action_note}. Replanned with the fixed commitments and saved a verified "
+                    f"schedule containing {len(blocks)} study blocks for these new assignments. "
+                    "Saved sleep and availability settings were respected."
+                ),
+            }
+        return {
+            "saved": False,
+            "message": f"{action_note}. {schedule['message']}",
+        }
+
+    def replan_saved_schedule(self) -> dict:
+        """Explicitly regenerate a plan from persisted tasks and user availability."""
+        saved = self.planner_store.load_inputs(self.profile_id)
+        if not saved.tasks:
+            return {"saved": False, "message": "Add an assignment before asking me to replan."}
+        latest_due = max(
+            (
+                task.due_at.astimezone(self.timezone).date()
+                if task.due_at.tzinfo is not None else task.due_at.date()
+                for task in saved.tasks
+            ),
+            default=None,
+        )
+        result = self._replan_saved_tasks(through=latest_due)
+        if result["saved"]:
+            return {
+                "saved": True,
+                "message": (
+                    f"Replanned and saved a verified schedule with "
+                    f"{len(result['plan'].blocks)} study blocks."
+                ),
+            }
+        if result.get("triage"):
+            return {
+                "saved": False,
+                "message": result["message"],
+                "triage": True,
+                "options": result.get("options", []),
+                "request": result.get("request"),
+                "summary": result.get("summary", ""),
+            }
+        return {"saved": False, "message": result["message"]}
 
     def _replan_saved_tasks(
         self,
@@ -575,18 +929,68 @@ class PlannerIntegration:
                 "message": "The solver verified the plan and updated the calendar.",
             }
         if result.outcome.triage_options:
+            limit_note = (
+                " These are the verified options found in the bounded search."
+                if result.outcome.triage_search_incomplete
+                else ""
+            )
+            task_titles = {task.task_id: task.title for task in request.tasks}
+            task_weights = {task.task_id: task.grade_weight for task in request.tasks}
+            alternatives = []
+            option_rows = []
+            for option in result.outcome.triage_options:
+                deferred = [
+                    escape(task_titles.get(task_id, "Unknown assignment"))
+                    for task_id in option.deferred_task_ids
+                ]
+                if deferred and all(
+                    task_weights.get(task_id) is not None
+                    for task_id in option.deferred_task_ids
+                ):
+                    risk = f"about {option.lost_grade_weight:g} percentage points at risk"
+                else:
+                    risk = "priority-weighted deferrals"
+                lines = [
+                    f"Option {option.rank}: defer {', '.join(deferred) or 'none'} "
+                    f"({risk})."
+                ]
+                for block in sorted(option.plan.blocks, key=lambda item: item.start):
+                    local_start = block.start.astimezone(self.timezone)
+                    local_end = block.end.astimezone(self.timezone)
+                    lines.append(
+                        f"  {local_start.strftime('%a %b %d, %I:%M %p')}–"
+                        f"{local_end.strftime('%I:%M %p')}: "
+                        f"{escape(task_titles.get(block.task_id, block.title))}"
+                    )
+                alternatives.append("\n".join(lines))
+                option_rows.append({
+                    "label": self._option_label(option, request),
+                    "option": option.model_dump(mode="json"),
+                })
             return {
                 "saved": False,
                 "triage": True,
+                "options": option_rows,
+                "request": request.model_dump(mode="json"),
+                "summary": "\n\n".join(alternatives),
                 "message": (
                     "The tasks exceed current availability, so the calendar was left "
-                    "unchanged. Open Planner and generate a schedule to review the "
-                    "ranked alternatives."
+                    "unchanged. Best verified alternatives (respecting saved sleep, "
+                    "availability, and fixed commitments):\n\n"
+                    + "\n\n".join(alternatives)
+                    + "\n\nChoose an alternative in Calendar and apply it."
+                    + limit_note
                 ),
             }
         return {
             "saved": False,
-            "message": "The solver could not find a verified plan. Review availability and deadlines.",
+            "message": (
+                "The quick planner could not place all assignments, and the bounded fallback "
+                "ran out before verifying a plan or alternative. The calendar was not changed. "
+                "Try adding availability, extending the date range, or lowering effort estimates."
+                if result.outcome.triage_search_incomplete
+                else "The solver could not find a verified plan. Review availability and deadlines."
+            ),
         }
 
     def _make_request(
@@ -670,6 +1074,11 @@ class PlannerIntegration:
                 "summary": "",
             }
         if options:
+            limit_note = (
+                " These are the verified options found in the bounded search."
+                if result.outcome.triage_search_incomplete
+                else ""
+            )
             option_rows = [
                 {"label": self._option_label(option, request), "option": option.model_dump(mode="json")}
                 for option in options
@@ -678,7 +1087,7 @@ class PlannerIntegration:
                 "saved": False,
                 "message": (
                     f"All tasks do not fit this profile and date range. The board was not changed. "
-                    f"The solver found {len(option_rows)} ranked alternatives."
+                    f"The solver found {len(option_rows)} ranked alternatives.{limit_note}"
                 ),
                 "options": option_rows,
                 "request": request.model_dump(mode="json"),
@@ -689,7 +1098,11 @@ class PlannerIntegration:
         return {
             "saved": False,
             "message": (
-                "The solver could not produce a verified schedule or a feasible triage option. "
+                "The quick planner could not place all assignments, and the bounded fallback "
+                "ran out before verifying a schedule or alternative. The board was not changed. "
+                "Try adding availability, extending the date range, or lowering effort estimates."
+                if result.outcome.triage_search_incomplete
+                else "The solver could not produce a verified schedule or a feasible triage option. "
                 "The board was not changed. Review deadlines, estimates, and availability."
             ),
             "options": [],
@@ -727,6 +1140,39 @@ class PlannerIntegration:
         result = apply_triage_option(self.backend.board_store, current, option)
         if not result.saved or result.verification is None or not result.verification.is_valid:
             raise ReplanningError("The selected option was not saved because verification failed.")
+        return (
+            f"Applied verified option {option.rank} with "
+            f"{len(option.selected_task_ids)} scheduled tasks. The local board is updated."
+        )
+
+    def apply_saved_option(
+        self, option_data: dict, original_request_data: dict
+    ) -> str:
+        """Apply a chat-generated option against current saved planner inputs."""
+        try:
+            original = ScheduleRequest.model_validate(original_request_data)
+            current = self.backend.schedule_request(
+                self.profile_id,
+                original.planning_start,
+                original.planning_end,
+            )
+        except (PlannerStorageError, TypeError, ValueError) as exc:
+            raise PlannerIntegrationError(
+                f"Could not validate the saved alternative: {exc}"
+            ) from None
+        if current.model_dump(mode="json") != original.model_dump(mode="json"):
+            raise PlannerIntegrationError(
+                "Assignments or profile settings changed after these options were generated. Replan before applying one."
+            )
+        try:
+            option = TriageOption.model_validate(option_data)
+        except ValueError as exc:
+            raise PlannerIntegrationError("Choose one of the listed alternatives.") from exc
+        result = apply_triage_option(self.backend.board_store, current, option)
+        if not result.saved or result.verification is None or not result.verification.is_valid:
+            raise ReplanningError(
+                "The selected option was not saved because verification failed."
+            )
         return (
             f"Applied verified option {option.rank} with "
             f"{len(option.selected_task_ids)} scheduled tasks. The local board is updated."

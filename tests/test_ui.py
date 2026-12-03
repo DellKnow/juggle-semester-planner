@@ -229,18 +229,22 @@ class PersistentBoardUITests(unittest.TestCase):
             planning_task_id="task-1", source_course_id="1", source_assignment_id="2", title="Essay",
             due_at=None, kind="assignment",
         )
-        with patch("ui.app.CanvasClient") as client:
+        with patch("ui.planner_integration.CanvasClient") as client:
             client.return_value.fetch_todo.return_value = [task]
-            rows, message, token = self.callbacks["load_canvas_todo"](
-                "https://canvas.example.edu", "secret"
+            result = self.callbacks["load_canvas_todo"](
+                "https://canvas.example.edu", "secret", self.store.load_events()
             )
-            self.assertEqual(rows, [["1", "Assignment", "Essay", "No due date"]])
-            self.assertIn("Loaded 1", message)
+            rows, message, token = result[:3]
+            self.assertEqual(rows, [["1", "Assignment", "Essay", "No due date", 90]])
+            self.assertIn("Read 1 Canvas items", message)
+            self.assertIn("enter its due date", message)
             self.assertEqual(token["value"], "")
+            self.assertEqual(result[3], [task])
             client.return_value.fetch_todo.side_effect = CanvasClientError("Rejected")
-            rows, message, token = self.callbacks["load_canvas_todo"](
-                "https://canvas.example.edu", "secret"
+            result = self.callbacks["load_canvas_todo"](
+                "https://canvas.example.edu", "secret", self.store.load_events()
             )
+            rows, message, token = result[:3]
             self.assertEqual(rows, [])
             self.assertIn("Rejected", message)
             self.assertEqual(token["value"], "")

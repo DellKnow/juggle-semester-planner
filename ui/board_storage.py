@@ -303,3 +303,59 @@ class BoardStore:
             raise BoardStorageError(
                 "Could not save effort calibration history."
             ) from None
+
+    def save_assignment_effort(self, task_id: str, actual_minutes: int) -> None:
+        """Save one total actual-time value for a completed assignment atomically."""
+        if (
+            not isinstance(task_id, str)
+            or not task_id
+            or isinstance(actual_minutes, bool)
+            or not isinstance(actual_minutes, int)
+            or actual_minutes <= 0
+            or actual_minutes > 100_000
+        ):
+            raise ValueError("Enter a positive whole number of minutes.")
+        try:
+            with closing(self._connect()) as db, db:
+                db.execute("BEGIN IMMEDIATE")
+                current = self._read_events(db)
+                linked = [
+                    item for item in current
+                    if item.get("task_id") == task_id and item["type"] == "Study"
+                ]
+                if not linked:
+                    raise ValueError("No study blocks are linked to this assignment.")
+                if not all(item["completed"] for item in linked):
+                    raise ValueError("Mark all study blocks done before recording total effort.")
+                calibration_keys = {
+                    item.get("calibration_key") for item in linked
+                    if item.get("calibration_key")
+                }
+                if len(calibration_keys) > 1:
+                    raise ValueError("The assignment has inconsistent calibration data.")
+
+                first_id = min(linked, key=lambda item: (item["start"], item["id"]))["id"]
+                updated = [
+                    {
+                        **item,
+                        "actual_minutes": actual_minutes if item["id"] == first_id else None,
+                    }
+                    if item.get("task_id") == task_id and item["type"] == "Study"
+                    else item
+                    for item in current
+                ]
+                self._replace_events(db, current, updated)
+                calibration_key = next(iter(calibration_keys), None)
+                if calibration_key:
+                    db.execute(
+                        "INSERT OR IGNORE INTO effort_observations "
+                        "(calibration_key, task_id, actual_minutes, recorded_at) "
+                        "VALUES (?, ?, ?, datetime('now'))",
+                        (calibration_key, task_id, actual_minutes),
+                    )
+        except ValueError:
+            raise
+        except sqlite3.Error:
+            raise BoardStorageError(
+                "Could not save assignment effort."
+            ) from None
