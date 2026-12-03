@@ -21,12 +21,12 @@ Juggle is a proposed semester planner that turns syllabi, work shifts, and other
 
 ## Current implementation
 
-The backend now includes PDF text extraction, guarded structured syllabus extraction, deterministic date resolution, persisted planning inputs, Canvas To-do normalization, request assembly, solver/verifier/replanning, a moderated calendar chat action service, and a synthetic evaluation bundle. The Gradio prototype remains a separate UI layer and is not connected to the new chat or syllabus extraction services. There is still no authentication or multi-user deployment.
+The backend now includes PDF text extraction, guarded structured syllabus extraction, deterministic date resolution, persisted planning inputs, Canvas To-do normalization, request assembly, solver/verifier/replanning, a moderated calendar chat action service, and a synthetic evaluation bundle. The Gradio prototype connects to chat but not syllabus extraction. There is still no authentication or multi-user deployment.
 
 ## UI prototype
 
-The standalone Gradio prototype uses sample calendar events and mock chat
-responses. Its Canvas To-do panel imports read-only submission items when you
+The standalone Gradio prototype starts with sample calendar events and supports
+OpenAI chat. Its Canvas To-do panel imports read-only submission items when you
 click Load Canvas To-do; it does not create schedule blocks. Board changes are
 saved to `results/board.sqlite3` and persist across refreshes and app restarts.
 Sample events are seeded only when the board database is first created. This is
@@ -55,6 +55,38 @@ python UI.py
 
 Open the local URL printed in the terminal. The supporting UI code is in
 `ui/`. Keep the prototype local: it does not provide user authentication.
+
+### Chat setup and privacy
+
+Set `OPENAI_API_KEY` as described below; the calendar and Canvas panel still
+work without it. Chat defaults to `gpt-6-luna`; set `JUGGLE_CHAT_MODEL` in
+`.env` or the environment to use another supported OpenAI model. Model calls
+may incur charges.
+
+The UI chat does not call the OpenAI moderation endpoint. It retains local
+checks for some sensitive information and injection patterns, but these checks
+do not reliably detect harmful content and are not a substitute for moderation.
+
+Each chat request sends your message, up to 12 recent messages, and up to 100
+calendar events to OpenAI. Event titles, times, types, and completion status
+are included, including titles and times of events derived from Canvas. Unsafe
+or sensitive-looking titles are omitted using pattern checks. Canvas access
+tokens, Canvas source IDs, calibration keys, and raw Canvas To-do records are
+not sent. Chat history is held in the browser's UI session, not persisted as
+a transcript. Pattern checks cannot identify every sensitive
+detail; do not send secrets or information you do not want shared.
+
+Calendar changes requested through chat require explicit confirmation. Review
+the preview before approving it; cancelled, expired, conflicting, or stale
+changes are not saved. If the calendar changed in another session, refresh and
+resubmit the request. The model cannot directly modify the database.
+
+If chat reports an API key error, check `OPENAI_API_KEY` and restart the UI.
+An environment variable takes precedence over `.env`. For a quota or rate-limit
+error, check OpenAI API usage and billing. The chat shows an explanation without
+printing your key or the provider's raw error details. A permission error
+identifies whether calendar interpretation or the chat response request failed;
+verify that the API key and project allow the corresponding endpoint.
 
 ## OpenAI API key
 
@@ -227,12 +259,17 @@ needed.
 ### Safe calendar chat backend
 
 `juggle/chat_service.py` exposes `SafeCalendarChat.handle_message(...)` and
-`confirm(...)`. It uses OpenAI moderation before intent extraction, rejects
+`confirm(...)`. By default it uses OpenAI moderation before intent extraction;
+the Gradio UI explicitly disables it. Moderated backend callers must configure
+`MODERATION_MODEL` to an available moderation model; a chat model cannot be used
+with the moderation endpoint. The service rejects
 known prompt-injection patterns and messages containing common direct
 identifiers or secrets, and accepts only calendar actions: add, edit, move,
 mark done, reopen, delete, list, or find conflicts. The action schema is strict;
-the model receives no calendar contents or tools, and chat transcripts are not
-stored. Unsupported requests and moderation failures are rejected. Mutations
+the model receives no tools. The standalone service does not send calendar
+contents unless a caller supplies context; the Gradio chat supplies the limited
+calendar context described above. Transcripts are not persisted. Unsupported
+calendar requests and, when enabled, moderation failures are rejected. Mutations
 return a short-lived confirmation token and preview; the board changes only
 after explicit confirmation, with current event state and time conflicts
 checked again at confirmation time. The service rejects rather than scheduling

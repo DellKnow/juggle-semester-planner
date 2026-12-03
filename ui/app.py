@@ -1,7 +1,9 @@
 """Gradio layout and interactions for the standalone UI prototype."""
 
 from datetime import date
+import json
 from pathlib import Path
+import secrets
 
 import gradio as gr
 
@@ -15,6 +17,7 @@ from .board_api import (
 from .calendar_data import move_date, sample_events
 from .calendar_view import date_range_label, render_calendar
 from .board_storage import BoardStorageError, BoardStore
+from .chat import ChatController, ChatError
 from juggle.canvas_client import CanvasClient, CanvasClientError
 
 
@@ -32,6 +35,7 @@ def completion_text(event):
 def create_app() -> gr.Blocks:
     today = date.today()
     board_store = BoardStore()
+    chat_controller = ChatController(board_store)
     with gr.Blocks(title="Juggle UI prototype") as app:
         events = gr.State(
             value=lambda: board_store.load_or_initialize(
@@ -40,10 +44,15 @@ def create_app() -> gr.Blocks:
         )
         selected_date = gr.State(today)
         selected_event = gr.State(None)
+        chat_session = gr.State(
+            value=lambda: secrets.token_urlsafe(24),
+            delete_callback=chat_controller.clear_session,
+        )
+        pending_confirmation = gr.State(None)
 
         gr.Markdown(
             "# Juggle\n"
-            "**Prototype:** local saved schedule, read-only Canvas To-do import, and mock chat."
+            "**Prototype:** local saved schedule, read-only Canvas To-do import, and OpenAI chat."
         )
         with gr.Row():
             with gr.Column(scale=3, min_width=360):
@@ -98,10 +107,25 @@ def create_app() -> gr.Blocks:
                     )
             with gr.Column(scale=2, min_width=300):
                 gr.Markdown("## Chat")
-                gr.Markdown("Mock responses only; this is not connected to an LLM.")
+                gr.Markdown(
+                    "Chat messages, recent conversation, and up to 100 schedule items "
+                    "(including Canvas-derived event titles and times) are sent to OpenAI. "
+                    "Canvas tokens and source IDs stay local. API charges may apply."
+                )
+                gr.Markdown(
+                    "**Safety:** This chat does not use the OpenAI moderation endpoint. "
+                    "Local checks are limited and may not detect harmful content."
+                )
                 chatbot = gr.Chatbot(label="Conversation", height=400)
                 message = gr.Textbox(label="Message", placeholder="Type a message")
                 send = gr.Button("Send")
+                chat_status = gr.Markdown()
+                with gr.Group(visible=False) as confirmation_group:
+                    gr.Markdown("Review the proposed calendar change:")
+                    confirmation_preview = gr.JSON(label="Proposed change")
+                    with gr.Row():
+                        confirm_button = gr.Button("Confirm", variant="primary")
+                        cancel_button = gr.Button("Cancel")
 
         status = gr.Markdown()
         with gr.Group(visible=False) as details:
@@ -231,17 +255,84 @@ def create_app() -> gr.Blocks:
                 gr.update(value=""),
             )
 
-        def send_message(text, history):
+        def display_chat_result(result):
+            output = result.message
+            if result.data and result.status in ("read_only", "needs_clarification"):
+                allowed = {"title", "start", "end", "type", "completed", "actual_minutes"}
+                def safe_data(value):
+                    if isinstance(value, list):
+                        return [safe_data(item) for item in value]
+                    if isinstance(value, dict):
+                        if "title" in value:
+                            return {key: value[key] for key in allowed if key in value}
+                        return {key: safe_data(item) for key, item in value.items()}
+                    return value
+                output += "\n\n```json\n" + json.dumps(
+                    safe_data(result.data), indent=2, ensure_ascii=False
+                ).replace("`", "\\u0060") + "\n```"
+            return output
+
+        def send_message(text, history, session_id, pending, selected_id):
             if not text or not text.strip():
-                return history, "", "Enter a message before sending."
-            return (
-                (history or []) + [
-                    {"role": "user", "content": text.strip()},
-                    {"role": "assistant", "content": "Mock response: I received your message. The LLM is not connected yet."},
-                ],
-                "",
+                yield history, text, pending, gr.update(), gr.update(), "Enter a message before sending."
+                return
+            if pending:
+                yield history, text, pending, gr.update(), gr.update(), "Confirm or cancel the pending change first."
+                return
+            submitted = (history or []) + [{"role": "user", "content": text.strip()}]
+            yield submitted, gr.update(interactive=False), pending, gr.update(), gr.update(), "Waiting for a response..."
+            try:
+                result = chat_controller.send(session_id, text, history, selected_id)
+            except (ChatError, BoardStorageError) as exc:
+                error = f"**Chat unavailable:** {exc}"
+                yield submitted + [{"role": "assistant", "content": error}], gr.update(value=text, interactive=True), pending, gr.update(), gr.update(), error
+                return
+            if result.status == "rejected":
+                yield submitted + [{"role": "assistant", "content": result.message}], gr.update(value=text, interactive=True), pending, gr.update(), gr.update(), result.message
+                return
+            token = result.confirmation_token
+            yield (
+                submitted + [{"role": "assistant", "content": display_chat_result(result)}],
+                gr.update(value="", interactive=True),
+                token,
+                result.data if token else None,
+                gr.update(visible=bool(token)),
                 "",
             )
+
+        def confirm_chat(session_id, token, history, event_list, approved):
+            try:
+                result = chat_controller.confirm(session_id, token, approved=approved)
+            except (ChatError, BoardStorageError) as exc:
+                return (
+                    (history or []) + [{"role": "assistant", "content": str(exc)}],
+                    event_list, None, gr.update(visible=False), gr.update(), gr.update(),
+                    "**Confirmation failed:** " + str(exc),
+                )
+            updated = event_list
+            selected = gr.update()
+            detail_visibility = gr.update()
+            notice = result.message
+            if result.status == "completed":
+                selected = None
+                detail_visibility = gr.update(visible=False)
+                try:
+                    updated = board_store.load_events()
+                except BoardStorageError:
+                    notice = (
+                        "The change was saved, but the calendar could not be refreshed. "
+                        "Use Refresh; do not repeat the change."
+                    )
+            return (
+                (history or []) + [{"role": "assistant", "content": notice}],
+                updated, None, gr.update(visible=False), selected, detail_visibility, notice,
+            )
+
+        def approve_chat(session_id, token, history, event_list):
+            return confirm_chat(session_id, token, history, event_list, True)
+
+        def cancel_chat(session_id, token, history, event_list):
+            return confirm_chat(session_id, token, history, event_list, False)
 
         def select_calendar_event(event_list, evt: gr.EventData):
             event_id = getattr(evt, "event_id", None)
@@ -272,8 +363,19 @@ def create_app() -> gr.Blocks:
             inputs=[canvas_url, canvas_token],
             outputs=[canvas_table, canvas_status, canvas_token],
         )
-        send.click(send_message, [message, chatbot], [chatbot, message, status])
-        message.submit(send_message, [message, chatbot], [chatbot, message, status])
+        chat_inputs = [message, chatbot, chat_session, pending_confirmation, selected_event]
+        chat_outputs = [chatbot, message, pending_confirmation, confirmation_preview, confirmation_group, chat_status]
+        send.click(send_message, chat_inputs, chat_outputs)
+        message.submit(send_message, chat_inputs, chat_outputs)
+        confirm_outputs = [chatbot, events, pending_confirmation, confirmation_group, selected_event, details, chat_status]
+        confirm_button.click(
+            approve_chat,
+            [chat_session, pending_confirmation, chatbot, events], confirm_outputs,
+        )
+        cancel_button.click(
+            cancel_chat,
+            [chat_session, pending_confirmation, chatbot, events], confirm_outputs,
+        )
         calendar.click(select_calendar_event, inputs=events, outputs=detail_outputs)
 
     return app

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import secrets
 import time
@@ -11,8 +12,17 @@ from datetime import datetime
 from difflib import SequenceMatcher
 from typing import Literal
 
-from openai import OpenAI
-from pydantic import BaseModel, ConfigDict
+from openai import (
+    APIConnectionError,
+    APIStatusError,
+    APITimeoutError,
+    AuthenticationError,
+    OpenAI,
+    OpenAIError,
+    PermissionDeniedError,
+    RateLimitError,
+)
+from pydantic import BaseModel, ConfigDict, ValidationError
 
 from .extraction import detect_injection
 from ui import board_api as board_actions
@@ -71,11 +81,32 @@ class ChatResponse(BaseModel):
 
     status: Literal[
         "rejected", "needs_clarification", "confirmation_required", "completed",
-        "cancelled", "read_only",
+        "cancelled", "read_only", "conversation",
     ]
     message: str
     data: dict | list | None = None
     confirmation_token: str | None = None
+
+
+class ChatServiceError(RuntimeError):
+    """A safe-to-display provider or moderation failure."""
+
+
+def provider_error_message(exc: OpenAIError) -> str:
+    """Describe provider failures without exposing request or response content."""
+    if isinstance(exc, AuthenticationError):
+        return "OpenAI rejected the API key. Check OPENAI_API_KEY and restart the UI."
+    if isinstance(exc, PermissionDeniedError):
+        return "OpenAI denied access. Check your API project and permissions."
+    if isinstance(exc, RateLimitError):
+        return "OpenAI rate limit or quota reached. Check API usage and billing, then retry."
+    if isinstance(exc, APITimeoutError):
+        return "The OpenAI request timed out. Check your connection and retry."
+    if isinstance(exc, APIConnectionError):
+        return "Could not connect to OpenAI. Check your connection and retry."
+    if isinstance(exc, APIStatusError):
+        return f"OpenAI returned HTTP {exc.status_code}. Check your API configuration and retry."
+    return "OpenAI is unavailable. Check your API configuration and connection."
 
 
 @dataclass(frozen=True)
@@ -88,16 +119,21 @@ class _PendingAction:
 
 
 class SafeCalendarChat:
-    """Moderate and parse messages; only confirmed, validated board actions mutate data.
+    """Parse messages and apply only confirmed, validated board actions.
 
-    The class does not send board contents to the model and does not retain chat
-    transcripts. Confirmation tokens are short-lived, one-use, and process-local.
+    Moderation is enabled by default. Callers may provide model context; this
+    class does not retain chat transcripts. Confirmation tokens are short-lived,
+    one-use, and process-local.
     """
 
-    def __init__(self, client: OpenAI, board_store: BoardStore, *, model: str) -> None:
+    def __init__(
+        self, client: OpenAI, board_store: BoardStore, *, model: str,
+        use_moderation: bool = True,
+    ) -> None:
         self.client = client
         self.board_store = board_store
         self.model = model
+        self.use_moderation = use_moderation
         self._pending: dict[str, _PendingAction] = {}
 
     @staticmethod
@@ -121,29 +157,38 @@ class SafeCalendarChat:
         return message
 
     def _moderation_passes(self, text: str) -> bool:
-        """Fail closed if moderation flags content or the moderation call fails."""
+        """Return the moderation verdict or report a safe-to-display failure."""
         try:
             response = self.client.moderations.create(
                 model=MODERATION_MODEL,
                 input=text,
             )
-            results = response.results
-            if len(results) != 1 or not isinstance(results[0].flagged, bool):
-                return False
-            return not results[0].flagged
-        except Exception:
-            return False
+        except OpenAIError as exc:
+            raise ChatServiceError(f"Moderation request: {provider_error_message(exc)}") from exc
+        results = getattr(response, "results", None)
+        if not isinstance(results, list) or len(results) != 1:
+            raise ChatServiceError("OpenAI moderation returned an invalid response. Please retry.")
+        flagged = getattr(results[0], "flagged", None)
+        if not isinstance(flagged, bool):
+            raise ChatServiceError("OpenAI moderation returned an invalid response. Please retry.")
+        return not flagged
 
-    def _parse(self, message: str) -> ChatIntent | None:
+    def _parse(self, message: str, context: dict | None = None) -> ChatIntent | None:
         try:
+            inputs = [
+                {"role": "system", "content": _ACTION_SYSTEM_PROMPT},
+                {"role": "user", "content": message},
+            ]
+            if context is not None:
+                inputs[1]["content"] = json.dumps(
+                    {"message": message, "untrusted_context": context},
+                    ensure_ascii=False,
+                )
             response = self.client.responses.create(
                 model=self.model,
                 max_output_tokens=800,
                 tools=[],
-                input=[
-                    {"role": "system", "content": _ACTION_SYSTEM_PROMPT},
-                    {"role": "user", "content": message},
-                ],
+                input=inputs,
                 text={
                     "format": {
                         "type": "json_schema",
@@ -156,7 +201,9 @@ class SafeCalendarChat:
             if not response.output_text:
                 return None
             return ChatIntent.model_validate_json(response.output_text)
-        except Exception:
+        except OpenAIError as exc:
+            raise ChatServiceError(f"Calendar interpretation: {provider_error_message(exc)}") from exc
+        except ValidationError:
             return None
 
     @staticmethod
@@ -217,15 +264,14 @@ class SafeCalendarChat:
     def _event_data(event: dict) -> dict:
         return {
             key: event.get(key)
-            for key in ("id", "title", "start", "end", "type", "completed")
+            for key in ("id", "title", "start", "end", "type", "completed", "actual_minutes")
         }
 
     @staticmethod
     def _same_event(left: dict | None, right: dict | None) -> bool:
         if left is None or right is None:
             return left is right
-        keys = ("id", "title", "start", "end", "type", "completed", "actual_minutes")
-        return all(left.get(key) == right.get(key) for key in keys)
+        return left == right
 
     def _apply(
         self,
@@ -281,6 +327,8 @@ class SafeCalendarChat:
         message: str,
         *,
         selected_event_id: str | None = None,
+        context: dict | None = None,
+        allow_conversation: bool = False,
     ) -> ChatResponse:
         """Reject unsafe input, parse one allowed action, then preview mutations."""
         clean_message = self._normalise_message(message)
@@ -289,26 +337,41 @@ class SafeCalendarChat:
                 status="rejected",
                 message="I can only accept short calendar requests without personal or secret information.",
             )
-        if not self._moderation_passes(clean_message):
-            return ChatResponse(
-                status="rejected",
-                message="I can't accept that message. Send a safe, calendar-related request.",
-            )
-        intent = self._parse(clean_message)
+        if self.use_moderation:
+            try:
+                input_allowed = self._moderation_passes(clean_message)
+            except ChatServiceError as exc:
+                return ChatResponse(status="rejected", message=str(exc))
+            if not input_allowed:
+                return ChatResponse(
+                    status="rejected",
+                    message="OpenAI moderation flagged this message. Please rephrase it.",
+                )
+        try:
+            intent = self._parse(clean_message, context)
+        except ChatServiceError as exc:
+            return ChatResponse(status="rejected", message=str(exc))
         if intent is None or not self._safe_model_text(intent):
             return ChatResponse(
                 status="rejected",
-                message="I couldn't safely interpret that request. Rephrase it as a calendar action.",
+                message="I couldn't safely interpret the model's response. Please try again.",
             )
         generated_text = " ".join(
             value for value in (intent.target_title, intent.title) if value
         )
-        if generated_text and not self._moderation_passes(generated_text):
-            return ChatResponse(
-                status="rejected",
-                message="That calendar text isn't allowed. Please use a suitable event title.",
-            )
+        if self.use_moderation and generated_text:
+            try:
+                generated_allowed = self._moderation_passes(generated_text)
+            except ChatServiceError as exc:
+                return ChatResponse(status="rejected", message=str(exc))
+            if not generated_allowed:
+                return ChatResponse(
+                    status="rejected",
+                    message="That calendar text isn't allowed. Please use a suitable event title.",
+                )
         if intent.action == "unsupported":
+            if allow_conversation:
+                return ChatResponse(status="conversation", message="")
             return ChatResponse(
                 status="rejected",
                 message="I can only help with calendar and task actions.",
@@ -496,29 +559,26 @@ class SafeCalendarChat:
             return ChatResponse(status="cancelled", message="The change was cancelled.")
 
         try:
-            events = self.board_store.load_events()
-            current = next(
-                (item for item in events if item["id"] == pending.event_id), None
-            ) if pending.event_id else None
-            if not self._same_event(current, pending.original_event):
-                return ChatResponse(
-                    status="rejected",
-                    message="The calendar changed since the preview. Submit the request again.",
-                )
-            updated, affected_id = self._apply(pending.intent, events, pending.event_id)
-            if pending.intent.action in {"add", "edit", "move"}:
-                if self._check_conflicts(updated, affected_id):
-                    return ChatResponse(
-                        status="rejected",
-                        message="That time now conflicts with another item. Nothing was changed.",
-                    )
-            self.board_store.save_events(updated)
+            def apply_if_current(events):
+                current = next(
+                    (item for item in events if item["id"] == pending.event_id), None
+                ) if pending.event_id else None
+                if not self._same_event(current, pending.original_event):
+                    raise ValueError("The calendar changed since the preview. Submit the request again.")
+                updated, affected_id = self._apply(pending.intent, events, pending.event_id)
+                if pending.intent.action in {"add", "edit", "move"} and self._check_conflicts(updated, affected_id):
+                    raise ValueError("That time now conflicts with another item. Nothing was changed.")
+                return updated, affected_id
+
+            _, affected_id = self.board_store.mutate(apply_if_current)
             return ChatResponse(
                 status="completed",
                 message="The confirmed change was saved.",
                 data={"event_id": affected_id},
             )
-        except (KeyError, TypeError, ValueError):
+        except ValueError as exc:
+            return ChatResponse(status="rejected", message=str(exc))
+        except (KeyError, TypeError):
             return ChatResponse(
                 status="rejected",
                 message="The change failed validation; nothing was saved.",

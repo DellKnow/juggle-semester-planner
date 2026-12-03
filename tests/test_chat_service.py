@@ -1,6 +1,8 @@
 import json
 from types import SimpleNamespace
 
+from openai import OpenAIError
+
 from juggle.chat_service import SafeCalendarChat
 from ui.board_storage import BoardStore
 
@@ -32,7 +34,7 @@ class FakeModerations:
     def create(self, **kwargs):
         self.calls.append(kwargs)
         if self.error:
-            raise RuntimeError("moderation unavailable")
+            raise OpenAIError("moderation unavailable")
         flagged = self.flags.pop(0) if self.flags else False
         return SimpleNamespace(results=[SimpleNamespace(flagged=flagged)])
 
