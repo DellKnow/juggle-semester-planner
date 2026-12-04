@@ -36,6 +36,14 @@ ROOT = Path(__file__).resolve().parents[1]
 PROFILE_ID = "local"
 DEFAULT_MODEL = "gpt-6-luna"
 WEEKDAYS = {"Mon": 0, "Tue": 1, "Wed": 2, "Thu": 3, "Fri": 4, "Sat": 5, "Sun": 6}
+CLASS_STUDY_RECURRENCES = {
+    "Weekly": "weekly",
+    "Daily": "daily",
+    "One-time": "one_time",
+}
+CLASS_STUDY_RECURRENCE_LABELS = {
+    value: label for label, value in CLASS_STUDY_RECURRENCES.items()
+}
 
 
 class PlannerIntegrationError(ValueError):
@@ -123,6 +131,231 @@ class PlannerIntegration:
             profile.sleep_start_hour,
             profile.sleep_end_hour,
         )
+
+    def _load_class_study_plan(self) -> list[dict[str, Any]]:
+        raw = self.planner_store.load_setting(
+            self.profile_id, "class_study_plan"
+        )
+        if not raw:
+            return []
+        try:
+            plan = json.loads(raw)
+        except (TypeError, json.JSONDecodeError):
+            raise PlannerIntegrationError(
+                "The saved class study plan is invalid. Re-enter it in Settings."
+            ) from None
+        if not isinstance(plan, list):
+            raise PlannerIntegrationError(
+                "The saved class study plan is invalid. Re-enter it in Settings."
+            )
+        validated = []
+        for item in plan:
+            minutes = (
+                item.get("minutes_per_occurrence", item.get("minutes_per_week"))
+                if isinstance(item, dict) else None
+            )
+            if (
+                not isinstance(item, dict)
+                or not isinstance(item.get("course"), str)
+                or not item["course"].strip()
+                or isinstance(minutes, bool)
+                or not isinstance(minutes, int)
+                or minutes <= 0
+            ):
+                raise PlannerIntegrationError(
+                    "The saved class study plan is invalid. Re-enter it in Settings."
+                )
+            one_time_id = item.get("one_time_id") or uuid5(
+                NAMESPACE_URL,
+                f"juggle-class-study-once:{self.profile_id}:{item['course'].casefold()}",
+            ).hex
+            if not isinstance(one_time_id, str):
+                raise PlannerIntegrationError(
+                    "The saved class study plan is invalid. Re-enter it in Settings."
+                )
+            validated.append(
+                {
+                    "course": item["course"].strip(),
+                    "minutes_per_occurrence": minutes,
+                    "one_time_id": one_time_id,
+                }
+            )
+        return validated
+
+    def class_study_recurrence(self) -> str:
+        """Return the selected recurrence label for the Settings dropdown."""
+        stored = self.planner_store.load_setting(
+            self.profile_id, "class_study_recurrence"
+        ) or "weekly"
+        return CLASS_STUDY_RECURRENCE_LABELS.get(stored, "Weekly")
+
+    def class_study_rows(self) -> list[list[Any]]:
+        """Return the editable class and per-recurrence study-time rows."""
+        return [
+            [item["course"], item["minutes_per_occurrence"]]
+            for item in self._load_class_study_plan()
+        ]
+
+    def save_class_study_plan(self, rows: Any, recurrence: Any) -> str:
+        """Save separate recurring study targets for each manually named class."""
+        if recurrence not in CLASS_STUDY_RECURRENCES:
+            raise PlannerIntegrationError(
+                "Choose Weekly, Daily, or One-time for class study recurrence."
+            )
+        if rows is None:
+            rows = []
+        if not isinstance(rows, (list, tuple)):
+            raise PlannerIntegrationError("Enter class study settings as table rows.")
+
+        plan = []
+        seen_courses = set()
+        existing_one_time_ids = {
+            item["course"].casefold(): item["one_time_id"]
+            for item in self._load_class_study_plan()
+        }
+        for row in rows:
+            if not isinstance(row, (list, tuple)) or len(row) < 2:
+                raise PlannerIntegrationError(
+                    "Each class study row needs a class name and minutes per recurrence."
+                )
+            raw_course, raw_minutes = row[0], row[1]
+            course = raw_course.strip() if isinstance(raw_course, str) else ""
+            if not course and raw_minutes in (None, ""):
+                continue
+            if not course:
+                raise PlannerIntegrationError("Enter a class name for each study target.")
+            if len(course) > 150:
+                raise PlannerIntegrationError("Class names must be 150 characters or fewer.")
+            minutes = self._whole_number(raw_minutes, f"Study time for {course}")
+            if minutes > 10_000:
+                raise PlannerIntegrationError(
+                    "Class study time per recurrence must be 10,000 minutes or less."
+                )
+            key = course.casefold()
+            if key in seen_courses:
+                raise PlannerIntegrationError(
+                    f"Enter only one study target per recurrence for {course}."
+                )
+            seen_courses.add(key)
+            plan.append(
+                {
+                    "course": course,
+                    "minutes_per_occurrence": minutes,
+                    "one_time_id": existing_one_time_ids.get(key, uuid4().hex),
+                }
+            )
+
+        if len(plan) > 100:
+            raise PlannerIntegrationError("Enter no more than 100 classes.")
+        self.planner_store.save_setting(
+            self.profile_id,
+            "class_study_plan",
+            json.dumps(plan, ensure_ascii=False, separators=(",", ":")),
+        )
+        recurrence_value = CLASS_STUDY_RECURRENCES[recurrence]
+        self.planner_store.save_setting(
+            self.profile_id, "class_study_recurrence", recurrence_value
+        )
+        return (
+            f"Saved {recurrence.lower()} study time for {len(plan)} class(es). "
+            "This time is scheduled separately from assignment estimates. "
+            "Use Replan on Calendar to apply the updated targets."
+        )
+
+    def _include_class_study_tasks(
+        self, request: ScheduleRequest
+    ) -> ScheduleRequest:
+        """Generate class-study tasks for each selected recurrence period."""
+        study_plan = self._load_class_study_plan()
+        if not study_plan:
+            return request
+
+        recurrence = self.planner_store.load_setting(
+            self.profile_id, "class_study_recurrence"
+        ) or "weekly"
+        if recurrence not in CLASS_STUDY_RECURRENCE_LABELS:
+            raise PlannerIntegrationError(
+                "The saved class study recurrence is invalid. Re-enter it in Settings."
+            )
+        last_day = (request.planning_end - timedelta(microseconds=1)).date()
+        tasks = list(request.tasks)
+        timezone = request.planning_start.tzinfo
+        periods: list[tuple[str, datetime, date]] = []
+        if recurrence == "weekly":
+            week_start = request.planning_start.date() - timedelta(
+                days=request.planning_start.weekday()
+            )
+            while week_start <= last_day:
+                week_end = min(week_start + timedelta(days=6), last_day)
+                period_start = datetime.combine(week_start, time.min, timezone)
+                period_end = datetime.combine(
+                    week_end + timedelta(days=1), time.min, timezone
+                )
+                if any(
+                    window.start < period_end and window.end > period_start
+                    for window in request.availability
+                ):
+                    periods.append(
+                        (
+                            week_start.isoformat(),
+                            period_start,
+                            week_end,
+                        )
+                    )
+                week_start += timedelta(days=7)
+        elif recurrence == "daily":
+            current_day = request.planning_start.date()
+            while current_day <= last_day:
+                day_start = datetime.combine(current_day, time.min, timezone)
+                day_end = day_start + timedelta(days=1)
+                if any(
+                    window.start < day_end and window.end > day_start
+                    for window in request.availability
+                ):
+                    periods.append((current_day.isoformat(), day_start, current_day))
+                current_day += timedelta(days=1)
+        else:
+            horizon_start = request.planning_start
+            horizon_end = request.planning_end
+            if any(
+                window.start < horizon_end and window.end > horizon_start
+                for window in request.availability
+            ):
+                periods.append(("one-time", horizon_start, last_day))
+
+        if len(periods) * len(study_plan) > 500:
+            raise PlannerIntegrationError(
+                "This recurrence creates too many class study sessions in the current "
+                "planning window. Choose Weekly or shorten the planning window."
+            )
+
+        for period_key, earliest_start, due_day in periods:
+            due_at = datetime.combine(due_day, time(23, 59), timezone)
+            for item in study_plan:
+                course = item["course"]
+                identity_source = (
+                    item["one_time_id"]
+                    if recurrence == "one_time"
+                    else f"{self.profile_id}:{recurrence}:{course.casefold()}:{period_key}"
+                )
+                identity = uuid5(
+                    NAMESPACE_URL,
+                    f"juggle-class-study:{identity_source}",
+                )
+                tasks.append(
+                    PlanningTask(
+                        task_id=f"class-study:{identity}",
+                        title=f"Class study: {course}",
+                        task_type="class_study",
+                        course_name=course,
+                        effort_minutes=item["minutes_per_occurrence"],
+                        earliest_start=earliest_start,
+                        due_at=due_at,
+                        effort_estimate_source="user",
+                    )
+                )
+
+        return request.model_copy(update={"tasks": tasks})
 
     @staticmethod
     def _date(value: Any, label: str) -> date:
@@ -902,6 +1135,7 @@ class PlannerIntegration:
                     f"{action_text} {escape(title)}, due {due_label}{due_time_note}, "
                     f"{estimate_note}. The solver scheduled it in {block_count} study "
                     "block(s), verified the plan, and updated the calendar."
+                    f"{schedule['effort_adjustment_note']}"
                 ),
             }
         if schedule.get("triage"):
@@ -913,7 +1147,7 @@ class PlannerIntegration:
                 "summary": schedule.get("summary", ""),
                 "message": (
                     f"{action_text} {escape(title)}, due {due_label}{due_time_note}, {estimate_note}. "
-                    "Not all assignments fit the current profile, so the calendar was "
+                    "Not all scheduled tasks fit the current profile, so the calendar was "
                     "left unchanged. Verified alternatives are ready to review."
                 ),
             }
@@ -1060,6 +1294,7 @@ class PlannerIntegration:
                     f"{action_note}. Replanned with the fixed commitments and saved a verified "
                     f"schedule containing {len(blocks)} study blocks for these new assignments. "
                     "Saved sleep and availability settings were respected."
+                    f"{schedule['effort_adjustment_note']}"
                 ),
             }
         if schedule.get("triage"):
@@ -1070,7 +1305,7 @@ class PlannerIntegration:
                 "request": schedule.get("request"),
                 "summary": schedule.get("summary", ""),
                 "message": (
-                    f"{action_note}. Not all assignments fit the current profile, "
+                    f"{action_note}. Not all scheduled tasks fit the current profile, "
                     "so the calendar was left unchanged. Verified alternatives are ready to review."
                 ),
             }
@@ -1082,8 +1317,11 @@ class PlannerIntegration:
     def replan_saved_schedule(self) -> dict:
         """Explicitly regenerate a plan from persisted tasks and user availability."""
         saved = self.planner_store.load_inputs(self.profile_id)
-        if not saved.tasks:
-            return {"saved": False, "message": "Add an assignment before asking me to replan."}
+        if not saved.tasks and not self._load_class_study_plan():
+            return {
+                "saved": False,
+                "message": "Add an assignment or save weekly class study targets before replanning.",
+            }
         latest_due = max(
             (
                 task.due_at.astimezone(self.timezone).date()
@@ -1099,6 +1337,7 @@ class PlannerIntegration:
                 "message": (
                     f"Replanned and saved a verified schedule with "
                     f"{len(result['plan'].blocks)} study blocks."
+                    f"{result['effort_adjustment_note']}"
                 ),
             }
         if result.get("triage"):
@@ -1142,10 +1381,15 @@ class PlannerIntegration:
         defaults[1] = last_day.isoformat()
         try:
             self.save_preferences(*defaults)
-            request = self.backend.schedule_request(
-                self.profile_id,
-                datetime.combine(today, time.min, self.timezone),
-                datetime.combine(last_day + timedelta(days=1), time.min, self.timezone),
+            request = self._include_class_study_tasks(
+                self.backend.schedule_request(
+                    self.profile_id,
+                    datetime.combine(today, time.min, self.timezone),
+                    datetime.combine(last_day + timedelta(days=1), time.min, self.timezone),
+                    slot_minutes=15,
+                    minimum_block_gap_minutes=15,
+                    adapt_effort_to_fit=True,
+                )
             )
             request = self._include_calendar_commitments(request)
             result = self.backend.replan(request)
@@ -1155,10 +1399,17 @@ class PlannerIntegration:
         ) as exc:
             return {"saved": False, "message": f"The schedule was not changed: {exc}"}
         if result.saved and result.outcome.plan is not None:
+            effort_note = self._effort_adjustment_note(
+                len(result.outcome.adjusted_effort_minutes)
+            )
             return {
                 "saved": True,
                 "plan": result.outcome.plan,
-                "message": "The solver verified the plan and updated the calendar.",
+                "effort_adjustment_note": effort_note,
+                "message": (
+                    "The solver verified the plan and updated the calendar."
+                    f"{effort_note}"
+                ),
             }
         if result.outcome.triage_options:
             limit_note = (
@@ -1172,7 +1423,7 @@ class PlannerIntegration:
             option_rows = []
             for option in result.outcome.triage_options:
                 deferred = [
-                    escape(task_titles.get(task_id, "Unknown assignment"))
+                    escape(task_titles.get(task_id, "Unknown task"))
                     for task_id in option.deferred_task_ids
                 ]
                 if deferred and all(
@@ -1206,7 +1457,7 @@ class PlannerIntegration:
                 "request": request.model_dump(mode="json"),
                 "summary": "\n\n".join(alternatives),
                 "message": (
-                    "The tasks exceed current availability, so the calendar was left "
+                    "The scheduled tasks exceed current availability, so the calendar was left "
                     "unchanged. Best verified alternatives (respecting saved sleep, "
                     "availability, and fixed commitments):\n\n"
                     + "\n\n".join(alternatives)
@@ -1290,13 +1541,20 @@ class PlannerIntegration:
             sleep_start_hour, sleep_end_hour,
         )
         saved = self.planner_store.load_inputs(self.profile_id)
-        if not saved.tasks:
-            raise PlannerIntegrationError("Import at least one syllabus or Canvas task first.")
+        if not saved.tasks and not self._load_class_study_plan():
+            raise PlannerIntegrationError(
+                "Import an assignment or save weekly class study targets first."
+            )
         return self._include_calendar_commitments(
-            self.backend.schedule_request(
-                self.profile_id,
-                datetime.combine(first, time.min, self.timezone),
-                datetime.combine(last + timedelta(days=1), time.min, self.timezone),
+            self._include_class_study_tasks(
+                self.backend.schedule_request(
+                    self.profile_id,
+                    datetime.combine(first, time.min, self.timezone),
+                    datetime.combine(last + timedelta(days=1), time.min, self.timezone),
+                    slot_minutes=15,
+                    minimum_block_gap_minutes=15,
+                    adapt_effort_to_fit=True,
+                )
             )
         )
 
@@ -1308,6 +1566,15 @@ class PlannerIntegration:
         return (
             f"Option {option.rank}: defer {deferred_text} "
             f"(grade weight deferred: {option.lost_grade_weight:g} percentage points)"
+        )
+
+    @staticmethod
+    def _effort_adjustment_note(adjusted_count: int) -> str:
+        if not adjusted_count:
+            return ""
+        return (
+            f" Planned study time was reduced for {adjusted_count} task(s) "
+            "to fit the available schedule. Saved estimates remain unchanged."
         )
 
     def replan(
@@ -1341,7 +1608,8 @@ class PlannerIntegration:
                 "saved": True,
                 "message": (
                     f"Saved a verified schedule with {len(result.outcome.plan.blocks)} study blocks "
-                    "to the local calendar."
+                    f"to the local calendar."
+                    f"{self._effort_adjustment_note(len(result.outcome.adjusted_effort_minutes))}"
                 ),
                 "options": [],
                 "request": None,
@@ -1418,6 +1686,7 @@ class PlannerIntegration:
         return (
             f"Applied verified option {option.rank} with "
             f"{len(option.selected_task_ids)} scheduled tasks. The local board is updated."
+            f"{self._effort_adjustment_note(len(result.outcome.adjusted_effort_minutes))}"
         )
 
     def apply_saved_option(
@@ -1426,10 +1695,15 @@ class PlannerIntegration:
         """Apply a chat-generated option against current saved planner inputs."""
         try:
             original = ScheduleRequest.model_validate(original_request_data)
-            current = self.backend.schedule_request(
-                self.profile_id,
-                original.planning_start,
-                original.planning_end,
+            current = self._include_class_study_tasks(
+                self.backend.schedule_request(
+                    self.profile_id,
+                    original.planning_start,
+                    original.planning_end,
+                    slot_minutes=original.slot_minutes,
+                    minimum_block_gap_minutes=original.minimum_block_gap_minutes,
+                    adapt_effort_to_fit=original.adapt_effort_to_fit,
+                )
             )
             current = self._include_calendar_commitments(current)
         except (PlannerStorageError, TypeError, ValueError) as exc:
@@ -1453,4 +1727,5 @@ class PlannerIntegration:
         return (
             f"Applied verified option {option.rank} with "
             f"{len(option.selected_task_ids)} scheduled tasks. The local board is updated."
+            f"{self._effort_adjustment_note(len(result.outcome.adjusted_effort_minutes))}"
         )

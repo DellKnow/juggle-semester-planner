@@ -138,6 +138,8 @@ class JuggleBackend:
         canvas_tasks: tuple[CanvasTodoTask, ...] | list[CanvasTodoTask] = (),
         canvas_effort_minutes: Mapping[str, int] | None = None,
         slot_minutes: int = 30,
+        minimum_block_gap_minutes: int = 0,
+        adapt_effort_to_fit: bool = False,
     ) -> ScheduleRequest:
         return build_schedule_request(
             self.planner_store,
@@ -147,6 +149,8 @@ class JuggleBackend:
             canvas_tasks=canvas_tasks,
             canvas_effort_minutes=canvas_effort_minutes,
             slot_minutes=slot_minutes,
+            minimum_block_gap_minutes=minimum_block_gap_minutes,
+            adapt_effort_to_fit=adapt_effort_to_fit,
         )
 
     def replan(self, request: ScheduleRequest):

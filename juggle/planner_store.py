@@ -223,7 +223,7 @@ class PlannerStore:
         self._validate_profile_id(profile_id)
         if setting_name not in {
             "canvas_base_url", "available_from", "available_until",
-            "deferred_task_ids",
+            "deferred_task_ids", "class_study_plan", "class_study_recurrence",
         }:
             raise PlannerStorageError("The requested local setting is not supported.")
         try:
@@ -241,7 +241,7 @@ class PlannerStore:
         self._validate_profile_id(profile_id)
         if setting_name not in {
             "canvas_base_url", "available_from", "available_until",
-            "deferred_task_ids",
+            "deferred_task_ids", "class_study_plan", "class_study_recurrence",
         } or not isinstance(setting_value, str):
             raise PlannerStorageError("The requested local setting is not supported.")
         try:

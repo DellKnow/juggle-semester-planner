@@ -10,13 +10,22 @@ from pydantic import BaseModel, Field, PositiveInt, model_validator
 class PlanningTask(BaseModel):
     task_id: str = Field(min_length=1, max_length=128)
     title: str = Field(min_length=1, max_length=500)
+    task_type: Literal["assignment", "class_study"] = "assignment"
+    course_name: str | None = Field(default=None, min_length=1, max_length=150)
     effort_minutes: PositiveInt
     due_at: datetime
     grade_weight: float | None = Field(default=None, ge=0, le=100)
     calibration_key: str | None = Field(default=None, min_length=1, max_length=160)
     effort_history_minutes: list[PositiveInt] = Field(default_factory=list)
+    earliest_start: datetime | None = None
     due_time_assumed: bool = False
     effort_estimate_source: Literal["user", "policy", "caller"] | None = None
+
+    @model_validator(mode="after")
+    def validate_task_window(self) -> Self:
+        if self.earliest_start is not None and self.earliest_start >= self.due_at:
+            raise ValueError("task earliest_start must be before its due_at")
+        return self
 
     @property
     def planning_effort_minutes(self) -> int:
@@ -81,6 +90,8 @@ class ScheduleRequest(BaseModel):
     commitments: list[FixedCommitment] = Field(default_factory=list)
     profile: UserProfile = Field(default_factory=UserProfile)
     slot_minutes: int = Field(default=30, gt=0)
+    minimum_block_gap_minutes: int = Field(default=0, ge=0)
+    adapt_effort_to_fit: bool = False
 
     @model_validator(mode="after")
     def validate_request(self) -> Self:
@@ -99,6 +110,7 @@ class ScheduleRequest(BaseModel):
             *(window.end for window in self.availability),
             *(item.start for item in self.commitments),
             *(item.end for item in self.commitments),
+            *(task.earliest_start for task in self.tasks if task.earliest_start is not None),
             *(task.due_at for task in self.tasks),
         ]
         awareness = {moment.utcoffset() is not None for moment in moments}
@@ -131,9 +143,11 @@ class TriageOption(BaseModel):
     deferred_task_ids: list[str]
     lost_grade_weight: float
     plan: SchedulePlan
+    adjusted_effort_minutes: dict[str, int] = Field(default_factory=dict)
 
 
 class ScheduleOutcome(BaseModel):
     plan: SchedulePlan | None = None
     triage_options: list[TriageOption] = Field(default_factory=list)
     triage_search_incomplete: bool = False
+    adjusted_effort_minutes: dict[str, int] = Field(default_factory=dict)

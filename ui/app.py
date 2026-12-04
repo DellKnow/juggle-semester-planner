@@ -30,6 +30,14 @@ UI_DIR = Path(__file__).parent
 def completion_text(event, events=None):
     if not event["completed"]:
         return "Not completed."
+    is_class_study = str(event.get("task_id") or "").startswith("class-study:")
+    if is_class_study:
+        minutes = event.get("actual_minutes")
+        return (
+            f"Class study session completed · {minutes} minutes recorded."
+            if minutes
+            else "Class study session completed."
+        )
     task_id = event.get("task_id")
     if task_id and events:
         total = sum(
@@ -188,7 +196,7 @@ def create_app() -> gr.Blocks:
                                 elem_classes="assignment-action-title",
                             )
                             gr.Markdown(
-                                "Mark complete when you finish; Juggle will ask how long it took. Remove deletes the assignment and its study blocks."
+                                "Mark assignment blocks complete together, or finish class study one session at a time."
                             )
                             with gr.Row(equal_height=True):
                                 mark_assignment_done_button = gr.Button(
@@ -347,6 +355,37 @@ def create_app() -> gr.Blocks:
                                 "Save profile and availability", variant="primary"
                             )
                             planner_status = gr.Markdown()
+
+                    with gr.Column(elem_id="class-study-settings-card"):
+                        gr.Markdown("### Class study time")
+                        gr.Markdown(
+                            "Add a separate study-time target for each class and choose how often it repeats. "
+                            "These sessions are scheduled independently from assignment work; "
+                            "assignment estimates stay in Assignments. Daily targets repeat on "
+                            "days you have availability; one-time targets are scheduled once "
+                            "in the planning window."
+                        )
+                        class_study_recurrence = gr.Dropdown(
+                            choices=["Weekly", "Daily", "One-time"],
+                            value=planner_controller.class_study_recurrence(),
+                            label="Repeat class study time",
+                            filterable=False,
+                            allow_custom_value=False,
+                        )
+                        class_study_table = gr.Dataframe(
+                            headers=["Class", "Study minutes per recurrence"],
+                            datatype=["str", "number"],
+                            value=planner_controller.class_study_rows(),
+                            interactive=True,
+                            type="array",
+                            row_count=(1, "dynamic"),
+                            col_count=(2, "fixed"),
+                            label="Class study targets",
+                        )
+                        save_class_study_button = gr.Button(
+                            "Save class study targets", variant="primary"
+                        )
+                        class_study_status = gr.Markdown()
 
                     with gr.Group(elem_id="canvas-connection-card"):
                         gr.Markdown("### ◉ Canvas connection", elem_id="canvas-connection-heading")
@@ -525,15 +564,29 @@ def create_app() -> gr.Blocks:
 
         def show_event(event, event_list=None, action_message=""):
             task_id = event.get("task_id")
+            is_class_study = str(task_id or "").startswith("class-study:")
             task_blocks = [
                 item for item in (event_list or [event])
                 if item.get("task_id") == task_id and item["type"] == "Study"
             ] if task_id else []
             assignment_pending = any(not item["completed"] for item in task_blocks)
+            displayed_title = event["title"]
+            if is_class_study and displayed_title.startswith("Class study: "):
+                displayed_title = displayed_title[len("Class study: "):]
+            action_title = (
+                f"### Class study session: {escape(displayed_title)}"
+                if is_class_study
+                else f"### {escape(event['title'])}"
+            )
+            mark_label = (
+                ("✓ Session completed" if event["completed"] else "✓ Mark this session done")
+                if is_class_study
+                else ("✓ Mark complete" if assignment_pending else "✓ Completed")
+            )
             return (
                 event["id"], gr.update(visible=True),
                 gr.update(visible=not task_id), gr.update(visible=bool(task_id)),
-                f"### {escape(event['title'])}",
+                action_title,
                 event["title"],
                 event["start"].replace("T", " "), event["end"].replace("T", " "),
                 event["type"],
@@ -545,11 +598,13 @@ def create_app() -> gr.Blocks:
                     and not event["completed"] and not task_id
                 ),
                 gr.update(
-                    value="✓ Mark complete" if assignment_pending else "✓ Completed",
+                    value=mark_label,
                     visible=bool(task_id),
-                    interactive=bool(task_id),
+                    interactive=bool(task_id) and (
+                        not event["completed"] if is_class_study else assignment_pending
+                    ),
                 ),
-                gr.update(visible=bool(task_id)),
+                gr.update(visible=bool(task_id) and not is_class_study),
                 action_message or (
                     "Already marked complete." if task_id and not assignment_pending else ""
                 ),
@@ -750,6 +805,36 @@ def create_app() -> gr.Blocks:
                 if not task_id:
                     raise ValueError("This calendar item is not linked to an assignment.")
 
+                if task_id.startswith("class-study:"):
+                    if selected["completed"]:
+                        return (
+                            event_list, *show_event(selected, event_list)[:-1],
+                            "This class study session is already complete.",
+                        )
+                    session_minutes = int(
+                        (
+                            datetime.fromisoformat(selected["end"])
+                            - datetime.fromisoformat(selected["start"])
+                        ).total_seconds()
+                        // 60
+                    )
+                    updated, _ = board_store.mutate(
+                        lambda current: (
+                            board_mark_done(
+                                current,
+                                event_id,
+                                selected.get("actual_minutes") or session_minutes,
+                            ),
+                            None,
+                        ),
+                        selected,
+                    )
+                    selected_after = get_event(updated, event_id)
+                    return (
+                        updated, *show_event(selected_after, updated)[:-1],
+                        "Class study session marked complete.",
+                    )
+
                 def complete_assignment(current):
                     linked = [
                         item for item in current
@@ -798,6 +883,8 @@ def create_app() -> gr.Blocks:
             except ValueError:
                 return gr.update(visible=False), None, None, ""
             task_id = selected.get("task_id")
+            if str(task_id or "").startswith("class-study:"):
+                return gr.update(visible=False), None, None, ""
             linked = [
                 item for item in (event_list or [])
                 if item.get("task_id") == task_id and item["type"] == "Study"
@@ -859,11 +946,20 @@ def create_app() -> gr.Blocks:
                 event = get_event(event_list, event_id)
             except ValueError:
                 return "That calendar item is no longer available. Select another item."
-            kind = "assignment" if event.get("task_id") else "calendar item"
+            task_id = str(event.get("task_id") or "")
+            kind = (
+                "class study session" if task_id.startswith("class-study:")
+                else "assignment" if task_id else "calendar item"
+            )
+            guidance = (
+                "Ask Juggle about this class's weekly study target or schedule."
+                if task_id.startswith("class-study:")
+                else "Ask Juggle about its schedule, deadline, estimate, or status."
+            )
             return (
                 f"**Selected {kind}: {escape(event['title'])}** · "
                 f"{event['start'].replace('T', ' ')}–{event['end'].replace('T', ' ')}. "
-                "Ask Juggle about its schedule, deadline, estimate, or status."
+                + guidance
             )
 
         def refresh_schedule(event_list):
@@ -1231,6 +1327,14 @@ def create_app() -> gr.Blocks:
                 return f"**Preferences were not saved:** {escape(str(exc))}"
             except Exception:
                 return "**Preferences were not saved:** unexpected error."
+
+        def save_class_study_settings(recurrence, rows):
+            try:
+                return planner_controller.save_class_study_plan(rows, recurrence)
+            except (PlannerIntegrationError, PlannerStorageError, ValueError) as exc:
+                return f"**Class study targets were not saved:** {escape(str(exc))}"
+            except Exception:
+                return "**Class study targets were not saved:** unexpected error."
 
         def save_canvas_site(base_url):
             try:
@@ -1959,6 +2063,11 @@ def create_app() -> gr.Blocks:
         save_planner_button.click(
             planner_settings, inputs=planner_inputs, outputs=[planner_status]
         )
+        save_class_study_button.click(
+            save_class_study_settings,
+            inputs=[class_study_recurrence, class_study_table],
+            outputs=[class_study_status],
+        )
         save_canvas_site_button.click(
             save_canvas_site,
             inputs=[canvas_url_input],
@@ -2112,6 +2221,15 @@ def create_app() -> gr.Blocks:
                 saved_canvas_site = gr.update()
                 canvas_message = "**Canvas site could not be loaded from saved settings.**"
 
+            try:
+                class_study_rows = planner_controller.class_study_rows()
+            except Exception:
+                class_study_rows = gr.update()
+            try:
+                class_study_recurrence_value = planner_controller.class_study_recurrence()
+            except Exception:
+                class_study_recurrence_value = gr.update()
+
             return (
                 saved_events,
                 current_date,
@@ -2123,6 +2241,8 @@ def create_app() -> gr.Blocks:
                 task_message,
                 task_choices,
                 *current_defaults,
+                class_study_recurrence_value,
+                class_study_rows,
                 saved_canvas_site,
                 saved_canvas_site,
                 canvas_message,
@@ -2141,6 +2261,8 @@ def create_app() -> gr.Blocks:
                 planner_tasks_status,
                 remove_assignment_choice,
                 *planner_inputs,
+                class_study_recurrence,
+                class_study_table,
                 canvas_url_input,
                 canvas_url,
                 canvas_site_status,

@@ -88,7 +88,11 @@ def _prepare(store: BoardStore, request: ScheduleRequest) -> _PreparedReplan:
     # Record completed task totals first so same-course tasks can use this data.
     for task in request.tasks:
         task_events = by_task.get(task.task_id, [])
-        if not task_events or not task.calibration_key:
+        if (
+            not task_events
+            or not task.calibration_key
+            or task.task_type != "assignment"
+        ):
             continue
         persisted_history = store.effort_history(task.calibration_key)
         history = persisted_history or task.effort_history_minutes
@@ -111,7 +115,7 @@ def _prepare(store: BoardStore, request: ScheduleRequest) -> _PreparedReplan:
     for task in request.tasks:
         history = (
             store.effort_history(task.calibration_key)
-            if task.calibration_key else []
+            if task.calibration_key and task.task_type == "assignment" else []
         )
         calibrated_history = history or task.effort_history_minutes
         calibrated = task.model_copy(
@@ -120,12 +124,22 @@ def _prepare(store: BoardStore, request: ScheduleRequest) -> _PreparedReplan:
         task_events = by_task.get(task.task_id, [])
         completed_minutes = sum(
             int(event.get("actual_minutes") or 0)
-            for event in task_events if event["completed"]
-        )
-        all_blocks_done = bool(task_events) and all(
-            event["completed"] for event in task_events
+            if task.task_type != "class_study" or event.get("actual_minutes")
+            else int(
+                (
+                    datetime.fromisoformat(event["end"])
+                    - datetime.fromisoformat(event["start"])
+                ).total_seconds() // 60
+            )
+            for event in task_events
+            if event["completed"]
         )
         estimated_minutes = calibrated.planning_effort_minutes
+        all_blocks_done = (
+            completed_minutes >= estimated_minutes
+            if task.task_type == "class_study"
+            else bool(task_events) and all(event["completed"] for event in task_events)
+        )
         if all_blocks_done or completed_minutes >= estimated_minutes:
             completed_task_ids.add(task.task_id)
             if task.calibration_key and completed_minutes > 0:
@@ -149,20 +163,24 @@ def _prepare(store: BoardStore, request: ScheduleRequest) -> _PreparedReplan:
     protected_events: list[dict] = []
     for event in events:
         task_id = event.get("task_id")
+        is_class_study = (
+            isinstance(task_id, str) and task_id.startswith("class-study:")
+        )
         is_active_generated_block = (
             event["type"] == "Study"
             and not event["completed"]
-            and task_id in active_ids
+            and (task_id in active_ids or is_class_study)
         )
         if is_active_generated_block:
-            previous_blocks.append(
-                PlannedBlock(
-                    task_id=task_id,
-                    title=event["title"],
-                    start=_board_time(event["start"], request),
-                    end=_board_time(event["end"], request),
+            if task_id in active_ids:
+                previous_blocks.append(
+                    PlannedBlock(
+                        task_id=task_id,
+                        title=event["title"],
+                        start=_board_time(event["start"], request),
+                        end=_board_time(event["end"], request),
+                    )
                 )
-            )
         else:
             protected_events.append(event)
 
@@ -212,7 +230,13 @@ def _persist_plan(
         replaceable = (
             event["type"] == "Study"
             and not event["completed"]
-            and event.get("task_id") in prepared.original_task_ids
+            and (
+                event.get("task_id") in prepared.original_task_ids
+                or (
+                    isinstance(event.get("task_id"), str)
+                    and event["task_id"].startswith("class-study:")
+                )
+            )
         )
         if replaceable:
             key = (
@@ -325,6 +349,29 @@ def replan_board(
     if outcome.plan is None:
         return BoardReplanResult(outcome=outcome, saved=False)
 
+    if outcome.adjusted_effort_minutes:
+        adjusted_tasks = [
+            task.model_copy(
+                update={
+                    "effort_minutes": outcome.adjusted_effort_minutes[task.task_id],
+                    "effort_history_minutes": [],
+                }
+            )
+            if task.task_id in outcome.adjusted_effort_minutes
+            else task
+            for task in prepared.request.tasks
+        ]
+        prepared = _PreparedReplan(
+            request=_make_request(
+                prepared.request,
+                adjusted_tasks,
+                list(prepared.request.commitments),
+            ),
+            original_task_ids=prepared.original_task_ids,
+            existing_events=prepared.existing_events,
+            previous_plan=prepared.previous_plan,
+        )
+
     verification = verify_schedule(prepared.request, outcome.plan)
     if not verification.is_valid:
         raise ReplanningError(
@@ -370,9 +417,35 @@ def apply_triage_option(
     if not isclose(option.lost_grade_weight, expected_lost_weight, abs_tol=1e-6):
         raise ReplanningError("The selected triage option has an invalid grade cost.")
 
+    adjusted_effort = option.adjusted_effort_minutes
+    if set(adjusted_effort) - set(selected):
+        raise ReplanningError(
+            "The selected alternative adjusts a task that it also defers."
+        )
+    selected_tasks = []
+    for task_id in selected:
+        task = task_by_id[task_id]
+        adjusted_minutes = adjusted_effort.get(task_id)
+        if adjusted_minutes is not None:
+            if (
+                isinstance(adjusted_minutes, bool)
+                or adjusted_minutes <= 0
+                or adjusted_minutes >= task.planning_effort_minutes
+            ):
+                raise ReplanningError(
+                    "The selected alternative contains an invalid effort adjustment."
+                )
+            task = task.model_copy(
+                update={
+                    "effort_minutes": adjusted_minutes,
+                    "effort_history_minutes": [],
+                }
+            )
+        selected_tasks.append(task)
+
     selected_request = _make_request(
         prepared.request,
-        [task_by_id[task_id] for task_id in selected],
+        selected_tasks,
         list(prepared.request.commitments),
     )
     verification = verify_schedule(selected_request, option.plan)
@@ -382,7 +455,10 @@ def apply_triage_option(
         )
     _persist_plan(store, prepared, option.plan)
     return BoardReplanResult(
-        outcome=ScheduleOutcome(plan=option.plan),
+        outcome=ScheduleOutcome(
+            plan=option.plan,
+            adjusted_effort_minutes=adjusted_effort,
+        ),
         saved=True,
         verification=verification,
         selected_option=option,

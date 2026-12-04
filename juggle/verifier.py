@@ -133,6 +133,8 @@ def verify_schedule(
                 violations.append(f"Task lies outside planning horizon: {task_id}")
             if block.end > task.due_at:
                 violations.append(f"Task ends after its deadline: {task_id}")
+            if task.earliest_start is not None and block.start < task.earliest_start:
+                violations.append(f"Task starts before its recurrence period: {task_id}")
             if not any(
                 window.start <= block.start and block.end <= window.end
                 for window in request.availability
@@ -170,9 +172,21 @@ def verify_schedule(
 
     for index, left in enumerate(comparable_blocks):
         for right in comparable_blocks[index + 1:]:
-            if left.start < right.end and right.start < left.end:
+            first, second = sorted((left, right), key=lambda block: block.start)
+            if first.end > second.start:
                 violations.append(
                     f"Task blocks overlap: {left.task_id} and {right.task_id}"
+                )
+            elif (
+                request.minimum_block_gap_minutes
+                and first.end + timedelta(
+                    minutes=request.minimum_block_gap_minutes
+                ) > second.start
+            ):
+                violations.append(
+                    "Task blocks do not have the required "
+                    f"{request.minimum_block_gap_minutes}-minute break: "
+                    f"{first.task_id} and {second.task_id}"
                 )
 
     return VerificationResult(

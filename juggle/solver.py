@@ -9,6 +9,7 @@ from ortools.sat.python import cp_model
 
 from .planning import (
     PlannedBlock,
+    PlanningTask,
     ScheduleOutcome,
     SchedulePlan,
     ScheduleRequest,
@@ -39,6 +40,48 @@ def _slot_offset(moment: datetime, origin: datetime, slot_minutes: int) -> float
 
 def _day_bound(day: date, hour: int, timezone) -> datetime:
     return datetime.combine(day, time(hour=hour, minute=0, tzinfo=timezone))
+
+
+def _task_start_targets(request: ScheduleRequest) -> dict[str, int]:
+    """Spread same-deadline tasks through the configured daily study window."""
+    timezone = request.planning_start.tzinfo
+    grouped: dict[date, list[PlanningTask]] = {}
+    for task in request.tasks:
+        due_date = (
+            task.due_at.astimezone(timezone).date()
+            if task.due_at.tzinfo is not None and timezone is not None
+            else task.due_at.date()
+        )
+        grouped.setdefault(due_date, []).append(task)
+
+    first_minute = request.profile.earliest_work_hour * 60
+    last_minute = request.profile.latest_work_hour * 60
+    preferred_minute = min(
+        last_minute,
+        max(first_minute, request.profile.preferred_start_hour * 60),
+    )
+    targets: dict[str, int] = {}
+    for tasks in grouped.values():
+        ordered = sorted(
+            tasks,
+            key=lambda task: (
+                task.due_at,
+                -(task.grade_weight or 0.0),
+                task.task_id,
+            ),
+        )
+        if len(ordered) == 1:
+            targets[ordered[0].task_id] = preferred_minute
+            continue
+
+        span = last_minute - first_minute
+        for index, task in enumerate(ordered):
+            # Place each assignment near a different point in the day. The
+            # solver still respects the actual availability windows.
+            targets[task.task_id] = first_minute + round(
+                span * (index + 0.5) / len(ordered)
+            )
+    return targets
 
 
 def _overlaps_sleep(
@@ -73,6 +116,7 @@ def _greedy_schedule(
     daily_limit_slots = floor(profile.daily_work_limit_minutes / slot)
     min_session_slots = ceil(profile.minimum_session_minutes / slot)
     session_cap = min(max_session_slots, daily_limit_slots)
+    gap_slots = ceil(request.minimum_block_gap_minutes / slot)
     if horizon_end_slot <= 0 or session_cap < 1:
         return None
 
@@ -146,6 +190,7 @@ def _greedy_schedule(
             task.task_id,
         ),
     )
+    target_start_minutes = _task_start_targets(request)
 
     for task in ordered_tasks:
         required_slots = ceil(task.planning_effort_minutes / slot)
@@ -161,17 +206,25 @@ def _greedy_schedule(
             horizon_end_slot,
             floor(_slot_offset(task.due_at, origin, slot)),
         )
+        earliest_start_slot = (
+            ceil(_slot_offset(task.earliest_start, origin, slot))
+            if task.earliest_start is not None else 0
+        )
         for duration_slots in durations:
             choices: list[tuple[tuple[int, int, int], int, date]] = []
             for first_slot, last_slot, work_date in free_segments:
                 if daily_remaining.get(work_date, daily_limit_slots) < duration_slots:
                     continue
+                first_available_slot = max(first_slot, earliest_start_slot)
                 latest_end = min(last_slot, due_end_slot)
                 latest_start = latest_end - duration_slots
-                for start_slot in range(first_slot, latest_start + 1):
+                for start_slot in range(first_available_slot, latest_start + 1):
                     if any(
                         index in occupied_slots
-                        for index in range(start_slot, start_slot + duration_slots)
+                        for index in range(
+                            start_slot,
+                            start_slot + duration_slots + gap_slots,
+                        )
                     ):
                         continue
                     start = origin + timedelta(minutes=start_slot * slot)
@@ -185,19 +238,19 @@ def _greedy_schedule(
                         ),
                         default=0,
                     )
-                    preference = abs(
+                    placement_cost = abs(
                         start.hour * 60 + start.minute
-                        - profile.preferred_start_hour * 60
+                        - target_start_minutes[task.task_id]
                     )
                     choices.append(
-                        ((movement, preference * 10 + start_slot, start_slot), start_slot, work_date)
+                        ((placement_cost, movement, start_slot), start_slot, work_date)
                     )
 
             if not choices:
                 return None
             _, start_slot, work_date = min(choices)
             end_slot = start_slot + duration_slots
-            occupied_slots.update(range(start_slot, end_slot))
+            occupied_slots.update(range(start_slot, end_slot + gap_slots))
             daily_remaining[work_date] = (
                 daily_remaining.get(work_date, daily_limit_slots) - duration_slots
             )
@@ -218,21 +271,26 @@ def solve_schedule(
     request: ScheduleRequest,
     max_time_seconds: float = 5.0,
     previous_plan: SchedulePlan | None = None,
+    *,
+    adapt_effort: bool = False,
 ) -> SchedulePlan:
-    """Try a fast deadline-first plan, then use CP-SAT when it cannot fit.
+    """Try a fast plan, then use CP-SAT when the heuristic cannot fit.
 
-    Every returned plan is checked by the independent verifier. The heuristic
-    finds common feasible schedules without expanding every possible time slot;
-    CP-SAT remains the exact fallback for schedules that need more arrangement.
+    Adaptive mode gives every task at least one slot, maximizes the minimum
+    share of estimated effort completed, then uses remaining time for more work.
+    Every returned plan is checked by the independent verifier.
     """
     if max_time_seconds <= 0:
         raise ValueError("max_time_seconds must be positive")
-    fast_plan = _greedy_schedule(request, previous_plan)
-    if fast_plan is not None:
-        from .verifier import verify_schedule
+    from .verifier import verify_schedule
 
-        if verify_schedule(request, fast_plan).is_valid:
-            return fast_plan
+    fast_plan = _greedy_schedule(request, previous_plan)
+    if fast_plan is not None and verify_schedule(request, fast_plan).is_valid:
+        return fast_plan
+    if previous_plan is not None:
+        packed_plan = _greedy_schedule(request)
+        if packed_plan is not None and verify_schedule(request, packed_plan).is_valid:
+            return packed_plan
     deadline = monotonic() + max_time_seconds
     model = cp_model.CpModel()
     slot = request.slot_minutes
@@ -242,16 +300,22 @@ def solve_schedule(
     max_session_slots = max(1, floor(profile.maximum_session_minutes / slot))
     min_session_slots = max(1, ceil(profile.minimum_session_minutes / slot))
     daily_limit_slots = floor(profile.daily_work_limit_minutes / slot)
+    gap_slots = ceil(request.minimum_block_gap_minutes / slot)
 
     candidates_by_task: dict[str, list[_Candidate]] = {}
     optional_intervals = []
     daily_work_terms: dict[date, list] = {}
     tasks_by_id = {task.task_id: task for task in request.tasks}
+    task_work_terms: dict[str, list] = {}
+    required_slots_by_task: dict[str, int] = {}
+    target_start_minutes = _task_start_targets(request)
 
     for task_index, task in enumerate(request.tasks):
         required_slots = ceil(task.planning_effort_minutes / slot)
+        required_slots_by_task[task.task_id] = required_slots
         task_candidates: list[_Candidate] = []
         short_literals: list[cp_model.IntVar] = []
+        task_work_terms[task.task_id] = []
         task_horizon_end = min(request.planning_end, task.due_at)
         last_day = (task_horizon_end - timedelta(microseconds=1)).date()
         current_day = request.planning_start.date()
@@ -264,6 +328,7 @@ def solve_schedule(
             day_start = max(
                 request.planning_start,
                 _day_bound(current_day, profile.earliest_work_hour, origin.tzinfo),
+                task.earliest_start or request.planning_start,
             )
             day_end = min(
                 request.planning_end,
@@ -302,8 +367,8 @@ def solve_schedule(
                         )
                         interval = model.NewOptionalIntervalVar(
                             start_slot,
-                            duration_slots,
-                            end_slot,
+                            duration_slots + gap_slots,
+                            end_slot + gap_slots,
                             literal,
                             f"task_{task_index}_interval_{len(task_candidates)}",
                         )
@@ -316,8 +381,10 @@ def solve_schedule(
                         )
                         task_candidates.append(candidate)
                         optional_intervals.append(interval)
+                        work_term = duration_slots * literal
+                        task_work_terms[task.task_id].append(work_term)
                         daily_work_terms.setdefault(current_day, []).append(
-                            duration_slots * literal
+                            work_term
                         )
                         if duration_slots < min_session_slots:
                             short_literals.append(literal)
@@ -329,13 +396,12 @@ def solve_schedule(
                 f"No available work session can fit task {task.task_id!r} before its deadline"
             )
 
-        model.Add(
-            sum(
-                candidate.duration_slots * candidate.literal
-                for candidate in task_candidates
-            )
-            == required_slots
-        )
+        task_work = sum(task_work_terms[task.task_id])
+        if adapt_effort:
+            model.Add(task_work >= 1)
+            model.Add(task_work <= required_slots)
+        else:
+            model.Add(task_work == required_slots)
         if short_literals:
             # At most one shorter-than-preferred final session per task.
             model.AddAtMostOne(short_literals)
@@ -346,11 +412,11 @@ def solve_schedule(
     for terms in daily_work_terms.values():
         model.Add(sum(terms) <= daily_limit_slots)
 
-    # Keep the stable one-pass objective for first-time plans. During replans,
-    # optimize lexicographically: number of sessions, movement, then profile fit.
+    # Keep a stable one-pass objective for first-time plans. During replans,
+    # prioritize fewer sessions and the spread-out placement before preserving
+    # old times, so changed availability can reshape a previously clumped plan.
     session_terms = []
-    profile_terms = []
-    preferred_minute = profile.preferred_start_hour * 60
+    placement_terms = []
     max_blocks = sum(
         ceil(task.planning_effort_minutes / slot) for task in request.tasks
     )
@@ -374,15 +440,33 @@ def solve_schedule(
         for candidate in candidates:
             start = origin + timedelta(minutes=candidate.start_slot * slot)
             start_minute = start.hour * 60 + start.minute
-            preference_penalty = abs(start_minute - preferred_minute)
+            placement_penalty = abs(
+                start_minute - target_start_minutes[task_id]
+            )
             session_terms.append(candidate.literal)
-            profile_terms.append(
-                (preference_penalty * 10 + candidate.start_slot) * candidate.literal
+            placement_terms.append(
+                (placement_penalty * 10 + candidate.start_slot) * candidate.literal
             )
 
     session_count = sum(session_terms)
-    profile_objective = sum(profile_terms)
-    primary_objective = session_weight * session_count + profile_objective
+    placement_objective = sum(placement_terms)
+    primary_objective = session_weight * session_count + placement_objective
+    total_work = sum(
+        sum(terms) for terms in task_work_terms.values()
+    )
+    if adapt_effort:
+        # Give every assignment a fair share first, then use remaining time.
+        minimum_completion_ratio = model.NewIntVar(
+            0, 1000, "minimum_completion_ratio_per_mille"
+        )
+        for task_id, required_slots in required_slots_by_task.items():
+            model.Add(
+                sum(task_work_terms[task_id]) * 1000
+                >= minimum_completion_ratio * required_slots
+            )
+        model.Maximize(
+            minimum_completion_ratio * (max_blocks + 1) + total_work
+        )
     def run_with_remaining_time(candidate_model: cp_model.CpModel):
         remaining = deadline - monotonic()
         if remaining <= 0:
@@ -392,9 +476,9 @@ def solve_schedule(
         candidate_solver.parameters.num_search_workers = 1
         return candidate_solver, candidate_solver.Solve(candidate_model)
 
-    if previous_slots:
+    if not adapt_effort and previous_slots:
         model.Minimize(session_count)
-    else:
+    elif not adapt_effort:
         model.Minimize(primary_objective)
     solver, status = run_with_remaining_time(model)
     if solver is None:
@@ -411,8 +495,31 @@ def solve_schedule(
             "availability, deadlines, commitments, or sleep"
         )
 
-    if previous_slots:
+    if adapt_effort:
+        # Keep the best fair allocation, then spend the remaining search time
+        # distributing its blocks through the available day.
+        model.Add(
+            minimum_completion_ratio * (max_blocks + 1) + total_work
+            == solver.Value(
+                minimum_completion_ratio * (max_blocks + 1) + total_work
+            )
+        )
+        model.Minimize(session_weight * session_count + placement_objective)
+        placement_solver, placement_status = run_with_remaining_time(model)
+        if placement_solver is not None and placement_status in (
+            cp_model.OPTIMAL, cp_model.FEASIBLE
+        ):
+            solver = placement_solver
+
+    if not adapt_effort and previous_slots:
         model.Add(session_count == solver.Value(session_count))
+        model.Minimize(placement_objective)
+        placement_solver, placement_status = run_with_remaining_time(model)
+        if placement_solver is not None and placement_status in (
+            cp_model.OPTIMAL, cp_model.FEASIBLE
+        ):
+            solver = placement_solver
+
         movement_terms = []
         for task_id, candidates in candidates_by_task.items():
             old_slots = previous_slots.get(task_id, [])
@@ -426,7 +533,10 @@ def solve_schedule(
                 )
                 movement_terms.append(movement * candidate.literal)
 
-        if movement_terms:
+        if movement_terms and placement_solver is not None and placement_status == cp_model.OPTIMAL:
+            model.Add(
+                placement_objective == solver.Value(placement_objective)
+            )
             movement_objective = sum(movement_terms)
             model.Minimize(movement_objective)
             movement_solver, movement_status = run_with_remaining_time(model)
@@ -434,23 +544,6 @@ def solve_schedule(
                 cp_model.OPTIMAL, cp_model.FEASIBLE
             ):
                 solver = movement_solver
-                if movement_status == cp_model.OPTIMAL:
-                    model.Add(
-                        movement_objective == solver.Value(movement_objective)
-                    )
-                    model.Minimize(profile_objective)
-                    profile_solver, profile_status = run_with_remaining_time(model)
-                    if profile_solver is not None and profile_status in (
-                        cp_model.OPTIMAL, cp_model.FEASIBLE
-                    ):
-                        solver = profile_solver
-        else:
-            model.Minimize(profile_objective)
-            profile_solver, profile_status = run_with_remaining_time(model)
-            if profile_solver is not None and profile_status in (
-                cp_model.OPTIMAL, cp_model.FEASIBLE
-            ):
-                solver = profile_solver
 
     blocks = []
     for task_id, candidates in candidates_by_task.items():
@@ -470,15 +563,51 @@ def solve_schedule(
     plan = SchedulePlan(blocks=blocks)
 
     # Verify the generated plan through the independent checker before returning it.
-    from .verifier import verify_schedule
+    verification_request = request
+    if adapt_effort:
+        adjusted_tasks = []
+        for task in request.tasks:
+            planned_slots = sum(
+                candidate.duration_slots
+                for candidate in candidates_by_task[task.task_id]
+                if solver.BooleanValue(candidate.literal)
+            )
+            adjusted_tasks.append(
+                task.model_copy(
+                    update={
+                        "effort_minutes": planned_slots * slot,
+                        "effort_history_minutes": [],
+                    }
+                )
+            )
+        verification_request = request.model_copy(update={"tasks": adjusted_tasks})
 
-    verification = verify_schedule(request, plan)
+    verification = verify_schedule(verification_request, plan)
     if not verification.is_valid:
         raise RuntimeError(
             "solver produced an invalid schedule: "
             + "; ".join(verification.violations)
         )
     return plan
+
+
+def _adapted_outcome(
+    request: ScheduleRequest, plan: SchedulePlan
+) -> ScheduleOutcome:
+    planned_minutes: dict[str, int] = {}
+    for block in plan.blocks:
+        planned_minutes[block.task_id] = planned_minutes.get(block.task_id, 0) + int(
+            (block.end - block.start).total_seconds() // 60
+        )
+    adjusted_effort = {
+        task.task_id: planned_minutes[task.task_id]
+        for task in request.tasks
+        if planned_minutes.get(task.task_id, 0) < task.planning_effort_minutes
+    }
+    return ScheduleOutcome(
+        plan=plan,
+        adjusted_effort_minutes=adjusted_effort,
+    )
 
 
 def solve_with_triage(
@@ -491,11 +620,11 @@ def solve_with_triage(
     max_total_time_seconds: float = 15.0,
     previous_plan: SchedulePlan | None = None,
 ) -> ScheduleOutcome:
-    """Return a full plan or up to three feasible plans ranked by grade cost.
+    """Return a full plan or alternatives that defer as few tasks as possible.
 
     The full schedule tries the fast heuristic before its CP-SAT budget.
-    Triage shares one total budget, checks heuristic plans first, then reserves
-    a few CP-SAT fallback checks for candidates the heuristic could not place.
+    When requested, adaptive scheduling reduces planned effort across all tasks
+    before triage searches for feasible subsets.
     """
     from itertools import combinations
 
@@ -513,10 +642,6 @@ def solve_with_triage(
     try:
         remaining = deadline - monotonic()
         full_budget = min(max_plan_time_seconds, remaining)
-        if len(request.tasks) > 12:
-            # Large requests already received a quick constructive attempt in
-            # solve_schedule; preserve more of the shared budget for triage.
-            full_budget = min(full_budget, 2.0)
         full_plan = solve_schedule(
             request,
             max_time_seconds=full_budget,
@@ -531,6 +656,57 @@ def solve_with_triage(
         search_incomplete = True
     else:
         return ScheduleOutcome(plan=full_plan)
+
+    if request.adapt_effort_to_fit:
+        remaining = deadline - monotonic()
+        if remaining > 0:
+            try:
+                adapted_plan = solve_schedule(
+                    request,
+                    max_time_seconds=min(max_plan_time_seconds, remaining),
+                    previous_plan=previous_plan,
+                    adapt_effort=True,
+                )
+            except InfeasibleScheduleError:
+                pass
+            except ScheduleSearchTimeoutError:
+                search_incomplete = True
+            else:
+                return _adapted_outcome(request, adapted_plan)
+
+        # Even if the optimization search times out or proves the requested
+        # shares infeasible, first try one time slot for every task. Deferral
+        # is warranted only if that minimum full-task plan also cannot fit.
+        minimum_tasks = [
+            task.model_copy(
+                update={
+                    "effort_minutes": request.slot_minutes,
+                    "effort_history_minutes": [],
+                }
+            )
+            for task in request.tasks
+        ]
+        minimum_request = request.model_copy(update={"tasks": minimum_tasks})
+        from .verifier import verify_schedule
+
+        minimum_plan = _greedy_schedule(minimum_request, previous_plan)
+        if minimum_plan is not None and verify_schedule(
+            minimum_request, minimum_plan
+        ).is_valid:
+            return _adapted_outcome(request, minimum_plan)
+
+        remaining = deadline - monotonic()
+        if remaining > 0:
+            try:
+                minimum_plan = solve_schedule(
+                    minimum_request,
+                    max_time_seconds=min(max_plan_time_seconds, remaining),
+                    previous_plan=previous_plan,
+                )
+            except (InfeasibleScheduleError, ScheduleSearchTimeoutError):
+                minimum_plan = None
+            if minimum_plan is not None:
+                return _adapted_outcome(request, minimum_plan)
 
     tasks = request.tasks
     if len(tasks) <= 1:
@@ -572,8 +748,8 @@ def solve_with_triage(
     ranked_drops = sorted(
         candidates,
         key=lambda dropped: (
-            sum(grade_cost(task) for task in tasks if task.task_id in dropped),
             len(dropped),
+            sum(grade_cost(task) for task in tasks if task.task_id in dropped),
             tuple(sorted(dropped)),
         ),
     )
@@ -592,6 +768,7 @@ def solve_with_triage(
     from .verifier import verify_schedule
 
     quick_plans: dict[frozenset[str], SchedulePlan] = {}
+    quick_adjustments: dict[frozenset[str], dict[str, int]] = {}
     fallback_candidates: list[tuple[frozenset[str], ScheduleRequest]] = []
     for dropped in limited_candidates:
         selected = [task for task in tasks if task.task_id not in dropped]
@@ -619,10 +796,10 @@ def solve_with_triage(
                 task.planning_effort_minutes for task in dropped_tasks
             )
             return (
+                len(dropped),
                 lost_cost / max(effort_relieved, 1),
                 lost_cost,
                 -effort_relieved,
-                len(dropped),
                 tuple(sorted(dropped)),
             )
 
@@ -642,19 +819,24 @@ def solve_with_triage(
                     # the small fallback budget optimizing movement from the
                     # old schedule. The verifier still checks every result.
                     previous_plan=None,
+                    adapt_effort=request.adapt_effort_to_fit,
                 )
             except InfeasibleScheduleError:
                 continue
             except ScheduleSearchTimeoutError:
                 search_incomplete = True
                 continue
+            if request.adapt_effort_to_fit:
+                reduced_outcome = _adapted_outcome(reduced_request, plan)
+                plan = reduced_outcome.plan or plan
+                quick_adjustments[dropped] = reduced_outcome.adjusted_effort_minutes
             quick_plans[dropped] = plan
 
     ranked_plans = sorted(
         quick_plans.items(),
         key=lambda item: (
-            sum(grade_cost(task) for task in tasks if task.task_id in item[0]),
             len(item[0]),
+            sum(grade_cost(task) for task in tasks if task.task_id in item[0]),
             tuple(sorted(item[0])),
         ),
     )[:max_options]
@@ -671,6 +853,7 @@ def solve_with_triage(
                     grade_cost(task) for task in tasks if task.task_id in dropped
                 ),
                 plan=plan,
+                adjusted_effort_minutes=quick_adjustments.get(dropped, {}),
             )
         )
 

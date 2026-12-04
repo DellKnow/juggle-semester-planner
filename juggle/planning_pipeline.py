@@ -132,6 +132,7 @@ def build_syllabus_tasks(
         tasks.append(PlanningTask(
             task_id=task_id,
             title=title,
+            course_name=item.course.strip() if item.course and item.course.strip() else None,
             effort_minutes=effort,
             due_at=due_at,
             grade_weight=item.grade_weight,
@@ -197,6 +198,8 @@ def build_schedule_request(
     canvas_tasks: tuple[CanvasTodoTask, ...] | list[CanvasTodoTask] = (),
     canvas_effort_minutes: Mapping[str, int] | None = None,
     slot_minutes: int = 30,
+    minimum_block_gap_minutes: int = 0,
+    adapt_effort_to_fit: bool = False,
 ) -> ScheduleRequest:
     """Load persisted inputs, add privacy-normalized Canvas tasks, validate once."""
     saved = store.load_inputs(profile_id)
@@ -217,4 +220,6 @@ def build_schedule_request(
         commitments=saved.commitments,
         profile=saved.profile,
         slot_minutes=slot_minutes,
+        minimum_block_gap_minutes=minimum_block_gap_minutes,
+        adapt_effort_to_fit=adapt_effort_to_fit,
     )
