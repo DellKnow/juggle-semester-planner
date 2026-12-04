@@ -1,10 +1,28 @@
-let timeScroll = 8 * 60;
+let timeScroll = null;
+let shownRange = null;
 
 element.addEventListener("scroll", (event) => {
     if (event.target.classList.contains("timeline-scroll")) {
         timeScroll = event.target.scrollTop;
     }
 }, true);
+
+// Column headers of the planner tables are fixed labels. Gradio lets a
+// double-click rename them, so swallow header clicks (the sort menu still works).
+if (!window.__juggleHeaderLock) {
+    window.__juggleHeaderLock = true;
+    const lockedHeaders = "#assignments-table thead th, #class-study-table thead th, #canvas-table thead th";
+    const blockHeaderEdit = (event) => {
+        const target = event.target;
+        if (!(target instanceof Element)) return;
+        if (!target.closest(lockedHeaders) || target.closest(".cell-menu-button, [role='menu']")) return;
+        event.stopPropagation();
+        event.preventDefault();
+    };
+    for (const type of ["click", "dblclick", "mousedown"]) {
+        document.addEventListener(type, blockHeaderEdit, true);
+    }
+}
 
 element.addEventListener("click", (event) => {
     const button = event.target.closest("button[data-event-id]");
@@ -16,9 +34,16 @@ element.addEventListener("click", (event) => {
 
 function restoreTimeScroll() {
     const scroller = element.querySelector(".timeline-scroll");
-    if (scroller) {
-        scroller.scrollTop = timeScroll;
+    if (!scroller) return;
+    // Opening a new day/week jumps to its first event; re-renders of the
+    // same range (edits, replans) keep the user's scroll position.
+    const range = scroller.dataset.range || "";
+    if (range !== shownRange || timeScroll === null) {
+        shownRange = range;
+        const firstMinute = Number(scroller.dataset.firstMinute || 480);
+        timeScroll = Math.max(0, firstMinute - 45);
     }
+    scroller.scrollTop = timeScroll;
 }
 
 watch("value", restoreTimeScroll);
@@ -30,6 +55,7 @@ function labelControls() {
         ["calendar-next", "Next"],
         ["calendar-today", "Go to today"],
         ["calendar-refresh", "Refresh schedule"],
+        ["calendar-new-event", "New calendar item"],
     ]) {
         const control = document.getElementById(id);
         const button = control && (control.matches("button") ? control : control.querySelector("button"));

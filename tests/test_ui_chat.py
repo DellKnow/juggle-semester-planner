@@ -179,21 +179,23 @@ def test_local_checks_and_provider_failure_leave_user_text_in_ui(store, monkeypa
     assert result[0][0]["content"] == "Hello"
     assert "OPENAI_API_KEY" in result[0][1]["content"]
     assert result[1]["value"] == "Hello"
-    assert "OPENAI_API_KEY" in result[-1]
+    # Index 6 is the chat status line; later outputs update the planner panel.
+    assert "OPENAI_API_KEY" in result[6]
 
     monkeypatch.setenv("OPENAI_API_KEY", "test-key")
     client = FakeClient([intent("unsupported"), OpenAIError("secret details")])
     monkeypatch.setattr("ui.chat.OpenAI", lambda **kwargs: client)
     result = list(callbacks["send_message"]("Hello", [], "session", None, None))[-1]
     assert result[0][0]["content"] == "Hello" and result[1]["value"] == "Hello"
-    assert "unavailable" in result[-1]
-    assert "secret details" not in result[-1]
+    assert "unavailable" in result[6]
+    assert "secret details" not in result[6]
 
     client = FakeClient([intent("unsupported"), "student@example.edu"])
     monkeypatch.setattr("ui.chat.OpenAI", lambda **kwargs: client)
     result = list(callbacks["send_message"]("Hello", [], "second-session", None, None))[-1]
-    assert result[0][0]["content"] == "Hello" and result[1]["value"] == "Hello"
-    assert "invalid or unsafe response" in result[-1]
+    # Greetings are answered locally now; the unsafe model text must never surface.
+    assert result[0][0]["content"] == "Hello"
+    assert "student@example.edu" not in json.dumps(result[0])
 
 
 def test_ui_confirmation_updates_board_and_preserves_sessions(store, monkeypatch):
@@ -380,7 +382,7 @@ def test_ui_displays_message_before_provider_returns(store, monkeypatch):
     stream = callbacks["send_message"]("Hello", [], "session", None, None)
     waiting = next(stream)
     assert waiting[0] == [{"role": "user", "content": "Hello"}]
-    assert waiting[-1] == "Waiting for a response..."
+    assert waiting[6] == "Waiting for a response..."
     assert client.calls == []
     finished = next(stream)
     assert finished[0][-1]["content"] == "Hello back."

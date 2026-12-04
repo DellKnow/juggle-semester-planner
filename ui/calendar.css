@@ -1,12 +1,25 @@
+/* Calendar grid. Colors come from Gradio theme variables so the grid follows
+   light and dark mode; event colors are translucent so they work on both. */
+.calendar-scroll, .event-list {
+    --cal-surface: var(--background-fill-primary, #fff);
+    --cal-header: var(--background-fill-secondary, #f8fafc);
+    --cal-line: var(--border-color-primary, #e2e8f0);
+    --cal-text: var(--body-text-color, #0f172a);
+    --cal-subdued: var(--body-text-color-subdued, #64748b);
+    --cal-hour: rgba(148, 163, 184, .30);
+    --cal-half: rgba(148, 163, 184, .13);
+    --cal-accent: #6366f1;
+}
+
 .calendar-scroll {
     overflow: auto;
-    max-height: 650px;
-    border: 1px solid #cbd5e1;
-    border-radius: 12px;
-    background: #f8fafc;
-    box-shadow: inset 0 1px 2px rgba(15, 23, 42, .04);
+    max-height: 700px;
+    border: 1px solid var(--cal-line);
+    border-radius: 14px;
+    background: var(--cal-surface);
+    color: var(--cal-text);
     overscroll-behavior: contain;
-    scrollbar-color: #94a3b8 #e2e8f0;
+    scrollbar-color: rgba(148, 163, 184, .55) transparent;
     scrollbar-width: thin;
 }
 
@@ -14,9 +27,9 @@
     display: flex;
     position: sticky;
     top: 0;
-    z-index: 3;
-    background: #f1f5f9;
-    border-bottom: 1px solid #cbd5e1;
+    z-index: 4;
+    background: var(--cal-header);
+    border-bottom: 1px solid var(--cal-line);
 }
 
 .time-heading, .time-labels {
@@ -24,18 +37,20 @@
     flex: 0 0 56px;
     position: sticky;
     left: 0;
-    z-index: 2;
-    background: #f1f5f9;
+    z-index: 3;
+    background: var(--cal-header);
 }
 
 .time-heading, .day-heading {
-    padding: 10px 5px;
+    padding: 10px 4px;
     box-sizing: border-box;
     text-align: center;
     font-weight: 600;
-    color: #1e293b;
+    color: var(--cal-subdued);
     font-size: 12px;
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .day-headings, .time-days {
@@ -45,7 +60,7 @@
 }
 
 .day-heading, .time-day {
-    border-left: 1px solid #cbd5e1;
+    border-left: 1px solid var(--cal-line);
 }
 
 .timeline-body {
@@ -56,78 +71,147 @@
     height: 1440px;
 }
 
+.time-labels {
+    border-right: 1px solid var(--cal-line);
+}
+
 .time-day {
     position: relative;
+    box-sizing: border-box;
+    background-image: repeating-linear-gradient(
+        to bottom,
+        transparent 0, transparent 29px,
+        var(--cal-half) 29px, var(--cal-half) 30px,
+        transparent 30px, transparent 59px,
+        var(--cal-hour) 59px, var(--cal-hour) 60px
+    );
 }
 
 .hour-label {
     position: absolute;
-    right: 6px;
-    font-size: 12px;
-    color: #475569;
+    right: 8px;
+    transform: translateY(-50%);
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    color: var(--cal-subdued);
     line-height: 1;
 }
 
-.time-day {
+.hour-label[style="top:0px"] {
+    transform: none;
+}
+
+.day-heading.is-today {
+    color: var(--cal-accent);
+    box-shadow: inset 0 -2px var(--cal-accent);
+}
+
+.time-day.is-today {
+    background-color: rgba(99, 102, 241, .06);
+}
+
+.now-line {
+    position: absolute;
+    left: 0;
+    right: 0;
+    z-index: 2;
+    height: 2px;
+    background: #ef4444;
+    pointer-events: none;
+}
+
+.now-line::before {
+    content: "";
+    position: absolute;
+    top: -4px;
+    left: -5px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: #ef4444;
+}
+
+/* Events: assignment study (indigo), class study (sky), commitments (emerald). */
+button.time-event, button.month-event, button.list-event {
+    --event-color: #6366f1;
     box-sizing: border-box;
-    background: repeating-linear-gradient(
-        to bottom,
-        #f8fafc 0, #f8fafc 29px,
-        #e8eef6 29px, #e8eef6 30px,
-        #f8fafc 30px, #f8fafc 59px,
-        #cbd5e1 59px, #cbd5e1 60px
+    border: 1px solid color-mix(in srgb, var(--event-color) 55%, transparent);
+    border-left: 3px solid var(--event-color);
+    border-radius: 7px;
+    background: color-mix(in srgb, var(--event-color) 16%, var(--cal-surface, #fff));
+    color: var(--cal-text, inherit);
+    text-align: left;
+    font-size: 12px;
+    cursor: pointer;
+    transition: box-shadow .12s ease, transform .12s ease;
+}
+
+button.is-class-study {
+    --event-color: #0ea5e9;
+}
+
+button.is-commitment {
+    --event-color: #10b981;
+    background-image: repeating-linear-gradient(
+        135deg,
+        transparent 0, transparent 6px,
+        color-mix(in srgb, var(--event-color) 10%, transparent) 6px,
+        color-mix(in srgb, var(--event-color) 10%, transparent) 12px
     );
 }
 
-button.time-event, button.month-event, button.list-event {
-    box-sizing: border-box;
-    border: 1px solid #2563eb;
-    border-radius: 7px;
-    background: #dbeafe;
-    color: #172554;
-    text-align: left;
-    font-size: 12px;
-    font-weight: 550;
-    cursor: pointer;
-    transition: box-shadow .12s ease, filter .12s ease;
+button.is-complete {
+    --event-color: #94a3b8;
+    opacity: .72;
+}
+
+button.is-complete .event-title {
+    text-decoration: line-through;
+    text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
 }
 
 button.time-event:hover, button.month-event:hover, button.list-event:hover {
-    filter: saturate(1.12) brightness(.98);
-    box-shadow: 0 2px 7px rgba(15, 23, 42, .16);
+    z-index: 3;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, .22);
 }
 
 button.time-event {
     position: absolute;
-    padding: 3px 5px;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    padding: 3px 6px;
     overflow: hidden;
-    line-height: 1.15;
+    line-height: 1.2;
 }
 
-button.time-event span, button.month-event span, button.list-event span {
-    color: inherit;
+button.time-event:hover {
+    min-height: 34px;
+}
+
+.event-title {
+    overflow: hidden;
+    font-weight: 650;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.event-time {
+    overflow: hidden;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    color: var(--cal-subdued, inherit);
+    white-space: nowrap;
 }
 
 button.time-event:focus-visible, button.month-event:focus-visible,
 button.list-event:focus-visible {
-    outline: 3px solid #4f46e5;
+    outline: 3px solid var(--cal-accent, #4f46e5);
     outline-offset: 1px;
-    z-index: 2;
+    z-index: 3;
 }
 
-button.is-commitment {
-    border-color: #047857;
-    background: #d1fae5;
-    color: #064e3b;
-}
-
-button.is-complete {
-    border-color: #64748b;
-    background: #e2e8f0;
-    color: #334155;
-    opacity: .8;
-}
-
+/* Month view */
 .month-grid {
     width: 100%;
     min-width: 0;
@@ -139,54 +223,42 @@ button.is-complete {
     min-width: 0;
     min-height: 112px;
     padding: 6px;
-    border-right: 1px solid #cbd5e1;
-    border-bottom: 1px solid #cbd5e1;
-    background: #f8fafc;
+    border-right: 1px solid var(--cal-line);
+    border-bottom: 1px solid var(--cal-line);
 }
 
 .month-day.is-adjacent {
-    background: #eef2f7;
+    background: var(--cal-header);
+    opacity: .7;
 }
 
 .month-day.is-today {
-    background: #e0e7ff;
-    box-shadow: inset 0 0 0 2px #6366f1;
+    background: rgba(99, 102, 241, .08);
+    box-shadow: inset 0 0 0 2px var(--cal-accent);
 }
 
 .month-date {
-    color: #334155;
+    color: var(--cal-subdued);
     font-weight: 600;
     font-size: 12px;
     margin: 0 0 6px;
 }
 
-.day-heading.is-today {
-    color: #3730a3;
-    background: #e0e7ff;
-    box-shadow: inset 0 -2px #6366f1;
-}
-
-.time-day.is-today {
-    background-color: #eef2ff;
-    background-image: repeating-linear-gradient(
-        to bottom,
-        #eef2ff 0, #eef2ff 29px,
-        #dfe5f3 29px, #dfe5f3 30px,
-        #eef2ff 30px, #eef2ff 59px,
-        #bcc8e3 59px, #bcc8e3 60px
-    );
+.month-day.is-today .month-date {
+    color: var(--cal-accent);
 }
 
 button.month-event, button.list-event {
-    display: block;
+    display: flex;
+    flex-direction: column;
     width: 100%;
-    padding: 5px 6px;
+    padding: 4px 6px;
     margin-bottom: 4px;
     line-height: 1.25;
     overflow: hidden;
-    text-overflow: ellipsis;
 }
 
+/* Accessible list of every event in the range */
 .event-list {
     margin-top: 10px;
     color: inherit;
@@ -198,11 +270,24 @@ button.month-event, button.list-event {
     padding: 3px 0;
     font-size: 13px;
     font-weight: 600;
+    color: var(--body-text-color-subdued, inherit);
+}
+
+.event-list[open] {
+    display: grid;
+    gap: 4px;
+}
+
+.event-list button.list-event {
+    flex-direction: row;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 0;
 }
 
 @media (max-width: 700px) {
     .calendar-scroll {
-        max-height: 58vh;
+        max-height: 60vh;
         border-radius: 10px;
     }
 
@@ -219,11 +304,15 @@ button.month-event, button.list-event {
     }
 
     button.month-event {
-        padding: 2px 2px;
+        padding: 2px;
         margin-bottom: 2px;
         font-size: .57rem;
         line-height: 1.15;
         overflow-wrap: anywhere;
+    }
+
+    button.month-event .event-time {
+        display: none;
     }
 }
 

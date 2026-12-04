@@ -349,7 +349,10 @@ def replan_board(
     if outcome.plan is None:
         return BoardReplanResult(outcome=outcome, saved=False)
 
-    if outcome.adjusted_effort_minutes:
+    unscheduled = set(outcome.unscheduled_task_ids)
+    if unscheduled - {task.task_id for task in prepared.request.tasks}:
+        raise ReplanningError("The solver reported an unknown unscheduled task.")
+    if outcome.adjusted_effort_minutes or unscheduled:
         adjusted_tasks = [
             task.model_copy(
                 update={
@@ -360,6 +363,7 @@ def replan_board(
             if task.task_id in outcome.adjusted_effort_minutes
             else task
             for task in prepared.request.tasks
+            if task.task_id not in unscheduled
         ]
         prepared = _PreparedReplan(
             request=_make_request(

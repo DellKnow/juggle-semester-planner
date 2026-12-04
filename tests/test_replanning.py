@@ -83,7 +83,8 @@ def test_replan_updates_saved_board_and_keeps_fixed_commitments(tmp_path):
     assert dt(study[0]["end"]) <= dt("2027-09-06T17:00")
 
 
-def test_replan_keeps_a_still_valid_block_at_its_existing_time(tmp_path):
+def test_replan_moves_a_valid_block_to_the_preferred_time(tmp_path):
+    """Explicit replans favor the profile's preferred time over old placement."""
     store = BoardStore(tmp_path / "board.sqlite3")
     store.load_or_initialize([])
     prior = event(
@@ -99,9 +100,9 @@ def test_replan_keeps_a_still_valid_block_at_its_existing_time(tmp_path):
     assert result.saved
     saved = store.load_events()
     assert len(saved) == 1
-    assert saved[0]["id"] == prior["id"]
-    assert saved[0]["start"] == prior["start"]
-    assert saved[0]["end"] == prior["end"]
+    assert saved[0]["task_id"] == "essay"
+    assert saved[0]["start"] == "2027-09-06T09:00"
+    assert saved[0]["end"] == "2027-09-06T10:00"
 
 
 @pytest.mark.parametrize("operation", ["replan", "triage"])

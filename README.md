@@ -49,7 +49,18 @@ New boards start empty, and the three sample events from earlier prototype
 versions are removed when the UI loads. This is one local board with no user
 accounts. Click an event to see its inline details
 and actions, or select
-**+** to open a blank form. Day and week views show a scrollable 24-hour grid
+**＋ New** to open a blank form; choose **Commitment** for classes, shifts, or
+other busy time the planner must avoid, then press **Replan Week** to move any
+study blocks it overlaps.
+
+When the saved work does not fit, the planner first plans a fair share of every
+task: a small per-day capacity model decides how much time each task can get,
+and the CP-SAT solver places those blocks. Only the crowded days are trimmed;
+saved estimates are unchanged. Tasks with no available time before their
+deadline (for example, a deadline that already passed) are reported by name and
+left off the calendar instead of blocking the rest of the plan. If work still
+has to be deferred, the ranked alternatives never include an option that defers
+a superset of another option. Day and week views show a scrollable 24-hour grid
 with overlapping events side by side; month view shows a date grid. Use the
 event list below the time grid to select very short or crowded events. Use
 **Refresh** to fetch changes made in another session. Changes to different

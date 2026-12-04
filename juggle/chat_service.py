@@ -1476,6 +1476,21 @@ class SafeCalendarChat:
             if batch_error:
                 return self._clarify(batch_error)
             deterministic_batch = intent is not None
+            # Plain commands ("replan", "add HW10 tomorrow night") are parsed
+            # locally: no model call, and no chance of a misread scope.
+            special_cue = (
+                _BUSY_TIME_RANGE.search(clean_message)
+                or _REMOVE_BUSY_TIME_CUE.search(clean_message)
+                or _BLOCK_SELECTED_STUDY_TIME.search(clean_message)
+                or (context and context.get("selected_move_followup"))
+            )
+            if intent is None and not special_cue:
+                if self._is_replan_command(clean_message):
+                    return ChatResponse(status="replan_request", message="")
+                intent = (
+                    self._quick_batch_intent(clean_message)
+                    or self._quick_assignment_intent(clean_message)
+                )
             if intent is None:
                 intent = self._parse(clean_message, context)
         except ChatServiceError as exc:

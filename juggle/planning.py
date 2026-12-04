@@ -151,3 +151,5 @@ class ScheduleOutcome(BaseModel):
     triage_options: list[TriageOption] = Field(default_factory=list)
     triage_search_incomplete: bool = False
     adjusted_effort_minutes: dict[str, int] = Field(default_factory=dict)
+    # Tasks with no usable time before their deadline; never in the plan.
+    unscheduled_task_ids: list[str] = Field(default_factory=list)

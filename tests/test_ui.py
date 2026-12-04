@@ -161,9 +161,9 @@ class PersistentBoardUITests(unittest.TestCase):
     def test_completion_with_and_without_duration_survives_reload(self):
         events, first = self.add_event([], "First")
         events, second = self.add_event(events, "Second")
-        events, message, _ = self.callbacks["mark_complete"](events, first, None)
+        events, message, _, _ = self.callbacks["mark_complete"](events, first, None)
         self.assertEqual(message, "Completed.")
-        events, message, _ = self.callbacks["mark_complete"](events, second, 45)
+        events, message, _, _ = self.callbacks["mark_complete"](events, second, 45)
         self.assertEqual(message, "Completed in 45 minutes.")
         reloaded = BoardStore(self.store.path).load_or_initialize([])
         self.assertEqual(reloaded, events)
@@ -177,7 +177,7 @@ class PersistentBoardUITests(unittest.TestCase):
         session_a, first = self.add_event([], "First")
         session_b = list(session_a)
         session_a, second = self.add_event(session_a, "Second")
-        session_b, _, _ = self.callbacks["mark_complete"](session_b, first, None)
+        session_b, _, _, _ = self.callbacks["mark_complete"](session_b, first, None)
         self.assertEqual({event["id"] for event in session_b}, {first, second})
 
         rejected = self.callbacks["save_details"](
@@ -214,10 +214,10 @@ class PersistentBoardUITests(unittest.TestCase):
             for index in (1, 2)
         ]
         self.store.save_events(events)
-        events, _, status = self.callbacks["mark_complete"](events, "block-1", 40)
+        events, _, _, status = self.callbacks["mark_complete"](events, "block-1", 40)
         self.assertIn("saved", status)
         self.assertEqual(self.store.effort_history("course"), [])
-        events, _, status = self.callbacks["mark_complete"](events, "block-2", 55)
+        events, _, _, status = self.callbacks["mark_complete"](events, "block-2", 55)
         self.assertIn("saved", status)
         self.assertEqual(self.store.effort_history("course"), [95])
         self.assertEqual(self.store.load_events(), events)
@@ -232,17 +232,17 @@ class PersistentBoardUITests(unittest.TestCase):
         with patch("ui.planner_integration.CanvasClient") as client:
             client.return_value.fetch_todo.return_value = [task]
             result = self.callbacks["load_canvas_todo"](
-                "https://canvas.example.edu", "secret", self.store.load_events()
+                "https://canvas.example.edu", "secret"
             )
             rows, message, token = result[:3]
-            self.assertEqual(rows, [["1", "Assignment", "Essay", "No due date", 90]])
-            self.assertIn("Read 1 Canvas items", message)
+            self.assertEqual(rows, [["Essay", "No due date", 90]])
+            self.assertIn("Loaded 1 Canvas items", message)
             self.assertIn("enter its due date", message)
             self.assertEqual(token["value"], "")
             self.assertEqual(result[3], [task])
             client.return_value.fetch_todo.side_effect = CanvasClientError("Rejected")
             result = self.callbacks["load_canvas_todo"](
-                "https://canvas.example.edu", "secret", self.store.load_events()
+                "https://canvas.example.edu", "secret"
             )
             rows, message, token = result[:3]
             self.assertEqual(rows, [])

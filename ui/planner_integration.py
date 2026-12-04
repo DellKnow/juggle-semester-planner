@@ -461,7 +461,9 @@ class PlannerIntegration:
                 minimum_session_minutes=minimum,
                 maximum_session_minutes=maximum,
                 earliest_work_hour=start_clock.hour,
-                latest_work_hour=end_clock.hour,
+                # Round a partial last hour up (21:30 -> 21:59 usable); the
+                # availability windows still stop at the exact end time.
+                latest_work_hour=min(23, end_clock.hour + (1 if end_clock.minute else 0)),
                 preferred_start_hour=preferred,
                 sleep_start_hour=sleep_start,
                 sleep_end_hour=sleep_end,
@@ -1401,7 +1403,7 @@ class PlannerIntegration:
         if result.saved and result.outcome.plan is not None:
             effort_note = self._effort_adjustment_note(
                 len(result.outcome.adjusted_effort_minutes)
-            )
+            ) + self._record_unscheduled(result.outcome, request)
             return {
                 "saved": True,
                 "plan": result.outcome.plan,
@@ -1417,51 +1419,31 @@ class PlannerIntegration:
                 if result.outcome.triage_search_incomplete
                 else ""
             )
-            task_titles = {task.task_id: task.title for task in request.tasks}
-            task_weights = {task.task_id: task.grade_weight for task in request.tasks}
-            alternatives = []
-            option_rows = []
-            for option in result.outcome.triage_options:
-                deferred = [
-                    escape(task_titles.get(task_id, "Unknown task"))
-                    for task_id in option.deferred_task_ids
-                ]
-                if deferred and all(
-                    task_weights.get(task_id) is not None
-                    for task_id in option.deferred_task_ids
-                ):
-                    risk = f"about {option.lost_grade_weight:g} percentage points at risk"
-                else:
-                    risk = "priority-weighted deferrals"
-                lines = [
-                    f"Option {option.rank}: defer {', '.join(deferred) or 'none'} "
-                    f"({risk})."
-                ]
-                for block in sorted(option.plan.blocks, key=lambda item: item.start):
-                    local_start = block.start.astimezone(self.timezone)
-                    local_end = block.end.astimezone(self.timezone)
-                    lines.append(
-                        f"  {local_start.strftime('%a %b %d, %I:%M %p')}–"
-                        f"{local_end.strftime('%I:%M %p')}: "
-                        f"{escape(task_titles.get(block.task_id, block.title))}"
-                    )
-                alternatives.append("\n".join(lines))
-                option_rows.append({
+            intro = (
+                "Select an option to inspect its proposed schedule. Deferred assignments "
+                "stay saved for a later plan; grade weights are shown per assignment."
+            )
+            option_rows = [
+                {
                     "label": self._option_label(option, request),
                     "option": option.model_dump(mode="json"),
-                })
+                    "description": self._option_description(option, request),
+                }
+                for option in result.outcome.triage_options
+            ]
             return {
                 "saved": False,
                 "triage": True,
                 "options": option_rows,
                 "request": request.model_dump(mode="json"),
-                "summary": "\n\n".join(alternatives),
+                "summary": "\n\n".join(
+                    [intro, option_rows[0]["description"]]
+                    if option_rows else [intro]
+                ),
                 "message": (
-                    "The scheduled tasks exceed current availability, so the calendar was left "
-                    "unchanged. Best verified alternatives (respecting saved sleep, "
-                    "availability, and fixed commitments):\n\n"
-                    + "\n\n".join(alternatives)
-                    + "\n\nChoose an alternative in Calendar and apply it."
+                    "There isn't enough available study time for every assignment, so the "
+                    "current calendar was left unchanged. Review the options on Calendar and "
+                    "apply one. Deferred items stay saved for a later plan."
                     + limit_note
                 ),
             }
@@ -1561,11 +1543,89 @@ class PlannerIntegration:
     @staticmethod
     def _option_label(option: TriageOption, request: ScheduleRequest) -> str:
         tasks = {task.task_id: task.title for task in request.tasks}
-        deferred = [tasks.get(task_id, "Unknown task") for task_id in option.deferred_task_ids]
-        deferred_text = ", ".join(deferred) if deferred else "none"
+        deferred = [
+            tasks.get(task_id, "Unknown task")
+            for task_id in option.deferred_task_ids
+        ]
+        if not deferred:
+            return f"Option {option.rank} - Schedule all items"
+
+        def shorten(title: str) -> str:
+            return title if len(title) <= 28 else title[:25].rstrip() + "…"
+
+        preview = ", ".join(shorten(title) for title in deferred[:2])
+        if len(deferred) > 2:
+            preview += f", +{len(deferred) - 2} more"
+        return f"Option {option.rank} - Defer {len(deferred)}: {preview}"
+
+    def _option_description(
+        self, option: TriageOption, request: ScheduleRequest
+    ) -> str:
+        tasks_by_id = {task.task_id: task for task in request.tasks}
+        deferred = [
+            tasks_by_id[task_id]
+            for task_id in option.deferred_task_ids
+            if task_id in tasks_by_id
+        ]
+        lines = [
+            f"### Option {option.rank}",
+            f"**Assignments scheduled:** {len(option.selected_task_ids)}",
+            f"**Assignments deferred:** {len(deferred)}",
+        ]
+        if deferred:
+            lines.append("**Deferred assignments:**")
+            for task in deferred:
+                item = f"- {escape(task.title)}"
+                if task.grade_weight is not None:
+                    if task.course_name:
+                        item += (
+                            f" - {task.grade_weight:g}% of "
+                            f"{escape(task.course_name)}'s course grade"
+                        )
+                    else:
+                        item += f" - reported course weight {task.grade_weight:g}%"
+                lines.append(item)
+        lines.append("**Proposed study blocks:**")
+        for block in sorted(option.plan.blocks, key=lambda item: item.start):
+            local_start = block.start.astimezone(self.timezone)
+            local_end = block.end.astimezone(self.timezone)
+            task = tasks_by_id.get(block.task_id)
+            title = task.title if task else block.title
+            lines.append(
+                f"- {local_start.strftime('%a %b %d, %I:%M %p')}–"
+                f"{local_end.strftime('%I:%M %p')}: {escape(title)}"
+            )
+        if not option.plan.blocks:
+            lines.append("- No study blocks fit this option.")
+        return "\n".join(lines)
+
+    def _record_unscheduled(self, outcome, request: ScheduleRequest) -> str:
+        """Mark tasks with no time before their deadline and describe them."""
+        ids = list(outcome.unscheduled_task_ids)
+        self._save_deferred_task_ids(set(ids))
+        if not ids:
+            return ""
+        tasks = {task.task_id: task for task in request.tasks}
+        names = [tasks[task_id].title if task_id in tasks else "Unknown task" for task_id in ids]
+        shown = ", ".join(names[:4]) + (f", +{len(names) - 4} more" if len(names) > 4 else "")
+        # Say *why*: usually the deadline comes before the next study window.
+        next_window = min(
+            (window.start for window in request.availability
+             if window.end > request.planning_start),
+            default=None,
+        )
+        deadlines = [tasks[task_id].due_at for task_id in ids if task_id in tasks]
+        reason = ""
+        if next_window is not None and deadlines and max(deadlines) <= next_window:
+            local = next_window.astimezone(self.timezone) if next_window.tzinfo else next_window
+            reason = (
+                f" Your next available study time is {local:%a %b %d, %I:%M %p}, after "
+                "their deadline. To work on them today, extend **Study until** in "
+                "Settings (for example to 23:00) and press **Save and replan**."
+            )
         return (
-            f"Option {option.rank}: defer {deferred_text} "
-            f"(grade weight deferred: {option.lost_grade_weight:g} percentage points)"
+            f" {len(ids)} task(s) had no available study time before their deadline "
+            f"and were left off the calendar: {shown}.{reason or ' Update the due date or availability, or remove them in Assignments.'}"
         )
 
     @staticmethod
@@ -1610,6 +1670,7 @@ class PlannerIntegration:
                     f"Saved a verified schedule with {len(result.outcome.plan.blocks)} study blocks "
                     f"to the local calendar."
                     f"{self._effort_adjustment_note(len(result.outcome.adjusted_effort_minutes))}"
+                    f"{self._record_unscheduled(result.outcome, request)}"
                 ),
                 "options": [],
                 "request": None,
@@ -1622,9 +1683,17 @@ class PlannerIntegration:
                 else ""
             )
             option_rows = [
-                {"label": self._option_label(option, request), "option": option.model_dump(mode="json")}
+                {
+                    "label": self._option_label(option, request),
+                    "option": option.model_dump(mode="json"),
+                    "description": self._option_description(option, request),
+                }
                 for option in options
             ]
+            intro = (
+                "Select an option to inspect its proposed schedule. Deferred assignments "
+                "stay saved for a later plan; grade weights are shown per assignment."
+            )
             return {
                 "saved": False,
                 "message": (
@@ -1633,8 +1702,9 @@ class PlannerIntegration:
                 ),
                 "options": option_rows,
                 "request": request.model_dump(mode="json"),
-                "summary": "\n".join(
-                    f"- {escape(row['label'])}" for row in option_rows
+                "summary": "\n\n".join(
+                    [intro, option_rows[0]["description"]]
+                    if option_rows else [intro]
                 ),
             }
         return {

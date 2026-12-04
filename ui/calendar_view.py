@@ -27,20 +27,32 @@ def event_button(event: dict, classes: str, style: str = "") -> str:
     prefix = "Done: " if event["completed"] else ""
     label = f"{prefix}{title}, {start:%b %d, %Y %H:%M} to {end:%b %d, %Y %H:%M}"
     completed = " is-complete" if event["completed"] else ""
-    kind = " is-commitment" if event["type"] == "Commitment" else ""
+    if event["type"] == "Commitment":
+        kind = " is-commitment"
+    elif str(event.get("task_id") or "").startswith("class-study:"):
+        kind = " is-class-study"
+    else:
+        kind = ""
+    check = "✓ " if event["completed"] else ""
     return (
         f'<button type="button" class="{classes}{completed}{kind}" '
         f'data-event-id="{escape(event["id"], quote=True)}" '
         f'aria-label="{escape(label, quote=True)}" title="{escape(label, quote=True)}" '
-        f'style="{style}"><span>{escape(event_time)} {escape(prefix + title)}</span></button>'
+        f'style="{style}"><span class="event-title">{escape(check + title)}</span>'
+        f'<span class="event-time">{escape(event_time)}</span></button>'
     )
 
 
 def render_calendar(
-    events: list[dict], day: date, mode: str, *, today: date | None = None
+    events: list[dict],
+    day: date,
+    mode: str,
+    *,
+    today: date | None = None,
+    now: datetime | None = None,
 ) -> str:
     weeks = calendar_weeks(day, mode)
-    today = today or datetime.now().astimezone().date()
+    today = today or (now.date() if now else datetime.now().astimezone().date())
     if mode == "Month":
         cells = []
         for week in weeks:
@@ -70,7 +82,7 @@ def render_calendar(
     columns = " ".join(f"minmax({width}px, 1fr)" for width in widths)
     header = "".join(
         f'<div class="day-heading{" is-today" if cell_day == today else ""}">'
-        f'{cell_day:%a %b %d}</div>'
+        f'{cell_day:%a %d}</div>'
         for cell_day in days
     )
     hours = "".join(
@@ -93,9 +105,20 @@ def render_calendar(
                 event_list.append(event_button(item.event, "list-event"))
                 listed_ids.add(item.event["id"])
         today_class = " is-today" if cell_day == today else ""
-        day_columns.append(f'<div class="time-day{today_class}">{"".join(buttons)}</div>')
+        now_line = ""
+        if now is not None and cell_day == now.date():
+            now_line = (
+                f'<div class="now-line" style="top:{now.hour * 60 + now.minute}px" '
+                'aria-hidden="true"></div>'
+            )
+        day_columns.append(
+            f'<div class="time-day{today_class}">{now_line}{"".join(buttons)}</div>'
+        )
 
     minimum_width = 56 + sum(widths)
+    starts = [item.start_minute for _, layout in day_layouts for item in layout]
+    # The client scrolls to the first event (or 08:00) when a range opens.
+    first_minute = min(starts) if starts else 8 * 60
     accessible_list = (
         '<details class="event-list"><summary>Event list</summary>'
         + "".join(event_list) + "</details>"
@@ -103,7 +126,8 @@ def render_calendar(
     )
     return (
         '<div class="calendar-scroll timeline-scroll" role="region" '
-        'aria-label="Time calendar" tabindex="0">'
+        f'aria-label="Time calendar" tabindex="0" data-first-minute="{first_minute}" '
+        f'data-range="{days[0].isoformat()}:{len(days)}">'
         f'<div class="timeline" style="min-width:{minimum_width}px">'
         '<div class="timeline-header">'
         '<div class="time-heading">Time</div>'
